@@ -161,7 +161,11 @@ function draw(){
     },'',selected);b.title=view.publicView?title+' · '+w:definition||title+' · '+w}
   }terms.scrollTop=scroll;
 }
-$('reset').onclick=()=>{previous=null;$('fade').value='800';apply({phases:[defaults()]},false,mixing)};$('new').onclick=()=>{phases.push(defaults());index=phases.length-1;draw();search()};
+$('reset').onclick=()=>{
+  previous=null;if(mixing)selectedTracks.clear();
+  $('fade').value='800';apply({phases:[defaults()]},false,mixing);
+};
+$('new').onclick=()=>{phases.push(defaults());index=phases.length-1;draw();search()};
 $('ranking').onchange=()=>search();
 $('drop').onclick=()=>{if(phases.length>1){phases.splice(index,1);index=Math.max(index-1,0);draw();search()}};
 $('sec').onchange=()=>{

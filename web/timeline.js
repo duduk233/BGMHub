@@ -2,6 +2,9 @@
 'use strict';
 // Track constraints follow the edited phase when another phase is removed.
 let pins=new WeakMap(),allowSame=false;
+// Keep only explicitly selected local files while editing in cross-track mode.
+// Object URLs and rendered audio always belong to one plan.
+const selectedTracks=new Map();
 function setTimelineConstraints(data){
   pins=new WeakMap();allowSame=data?.tracks==='any';
   data?.phases.forEach(({bgm_id,at_ms},i)=>{
@@ -28,7 +31,7 @@ function setupTimeline(){
 function updateArrangement(){
   $('continuous').setAttribute('aria-pressed',String(!mixing));
   $('cross').setAttribute('aria-pressed',String(mixing));
-  if(!mixing)$('battle').setAttribute('aria-pressed','false');
+  if(!mixing){$('battle').setAttribute('aria-pressed','false');selectedTracks.clear()}
   $('advanced').hidden=$('ranking').parentElement.hidden=mixing;
   $('mixOptions').hidden=!mixing;
   $('search').lastChild.textContent=mixing?'查看拼接方案':'查找片段';
@@ -57,6 +60,9 @@ function openTimeline(hash){
   apply(input,false,true,data);
 }
 function searchTimeline(){
+  if(selectedTracks.size){
+    btn($('sceneInfo'),`清除已选原曲（${selectedTracks.size}）`,()=>{selectedTracks.clear();search()},'flat source-clear');
+  }
   const query=$('q').value.trim();
   const steps=phases.map(p=>{
     const out={ms:p.ms};
@@ -94,6 +100,7 @@ function searchTimeline(){
       ...stitch(api,byId,args,h=>describeClip(api,byId,h,link))};
     el($('matches'),'small',`${plan.clips.length} 阶段 · ${sec(plan.duration_ms)} 秒`);
     localMix=timelineCard(plan);
+    $('sceneInfo').querySelector('.source-clear')?.remove();
     for(const [i,c] of plan.clips.entries()){
       shown=i;
       // The outgoing tail belongs to the clip, but is not another story phase.
@@ -105,6 +112,7 @@ function searchTimeline(){
       joinRow(row,join);
       if(join.suggestion)el(row,'small',`可试将第 ${join.suggestion.lower_clip} 段降低 ${join.suggestion.by_db} dB，未自动调整。`);
     }
+    localMix.prepare();
   }catch(e){
     localMix?.dispose();localMix=null;$('cards').replaceChildren();
     const box=el($('cards'),'div',e.message,'empty');
@@ -116,7 +124,7 @@ function searchTimeline(){
 function timelineCard(plan){
   const {clips,duration_ms:total}=plan;
   const ids=[...new Set(clips.map(c=>c.bgm_id))];
-  const files=new Map(),urls=new Map();
+  const urls=new Map();
   const box=el($('cards'),'article');box.id='timeline';
   const line=el(box,'div','','line spread');
   const track={title:'整段拼接',duration_ms:total};
@@ -124,7 +132,7 @@ function timelineCard(plan){
     if(active?.timeline)togglePlayback();else play(box,track,0,total);
   },'icon listen');
   Object.assign(listen.dataset,{title:track.title,start:0,end:total});
-  icon(listen,'play','播放整段拼接');
+  listen.disabled=true;icon(listen,'play','请先选择本地原曲');
   const heading=el(line,'strong',`演出 ${time(total)}`);
   btn(line,'复制链接',async()=>{
     if(!location.hash){notify('筛选条件过长，请保存方案');return}
@@ -153,11 +161,15 @@ function timelineCard(plan){
   el(bar,'span','','playhead').hidden=true;
   const actions=el(box,'div','','line');
   const input=el(actions,'input');input.type='file';input.hidden=true;input.multiple=true;input.accept='.wav,.mp3,.flac';
-  const pick=btn(actions,'选择原曲',()=>input.click(),'tonal');
-  const download=el(actions,'a','下载 WAV');download.download='BGMHub-'+sec(total)+'s.wav';download.hidden=true;
+  const pick=btn(actions,'选择原曲',()=>input.click(),'primary');
+  const download=btn(actions,'下载 WAV',()=>{
+    if(!urls.has(null))return;
+    const a=document.createElement('a');
+    a.href=urls.get(null);a.download='BGMHub-'+sec(total)+'s.wav';a.click();
+  },'tonal');download.hidden=true;
   const clear=btn(actions,'清除',reset,'flat');clear.hidden=true;
   const status=el(box,'p','','note');status.setAttribute('role','status');
-  const hint=`选择已授权的本地原曲（${ids.join('、')}），按 ID 命名，如 ${ids[0]}.mp3。仅在本机拼接。`;
+  const hint=`浏览器试听需先选择已授权的本地原曲：${ids.join('、')}。按 ID 命名，如 ${ids[0]}.mp3。文件不上传。`;
   status.textContent=hint;
   let job=null,current=-1;
   function paint(position){
@@ -170,21 +182,19 @@ function timelineCard(plan){
     $('sourceRange').textContent=`阶段 ${n+1} · ${clips[n].title}`;
   }
   function dispose(){
-    job=null;files.clear();
+    job=null;
     for(const url of urls.values())URL.revokeObjectURL(url);
     urls.clear();
   }
   function reset(){
-    halt();dispose();download.removeAttribute('href');download.hidden=clear.hidden=true;
-    pick.hidden=pick.disabled=false;pick.textContent='选择原曲';clear.textContent='清除';status.textContent=hint;
-    paint(null);
+    selectedTracks.clear();prepare();
   }
   function source(id){
     if(urls.has(id))return urls.get(id);
-    if(!pick.disabled)input.click();
+    notify(id==null?'请先选择本地原曲，等待拼接完成':`请先选择 ${id} 的本地原曲`);
     return null;
   }
-  input.onchange=async()=>{
+  input.onchange=()=>{
     const selected=new Map();
     for(const file of input.files){
       const id=Number(/^([1-9]\d*)\.(?:wav|mp3|flac)$/i.exec(file.name)?.[1]);
@@ -193,27 +203,41 @@ function timelineCard(plan){
       selected.set(id,file);
     }
     input.value='';
-    if(!selected.size){status.textContent=hint;return}
+    if(!selected.size){status.textContent=`未匹配到原曲。请按曲目 ID 命名，如 ${ids[0]}.mp3。`;return}
     for(const [id,file] of selected){
       if(file.size>128*1024*1024){status.textContent=`${id} 超过 128 MiB。`;return}
     }
-    halt();
-    for(const [id,file] of selected){
-      if(urls.has(id))URL.revokeObjectURL(urls.get(id));
-      files.set(id,file);urls.set(id,URL.createObjectURL(file));
+    for(const [id,file] of selected)selectedTracks.set(id,file);
+    prepare();
+  };
+  async function prepare(){
+    halt();dispose();paint(null);
+    listen.disabled=download.hidden=true;icon(listen,'play','请先选择本地原曲');
+    pick.hidden=pick.disabled=false;
+    clear.hidden=!selectedTracks.size;clear.textContent='清除';
+    const files=new Map();
+    for(const id of ids){
+      const file=selectedTracks.get(id);
+      if(file){files.set(id,file);urls.set(id,URL.createObjectURL(file))}
     }
-    clear.hidden=false;pick.textContent='补选原曲';
+    for(const b of $('cards').querySelectorAll('.track .listen')){
+      b.disabled=!files.has(Number(b.dataset.id));
+      icon(b,'play',b.disabled?`请先选择 ${b.dataset.id} 的本地原曲`:'试听 '+b.dataset.title);
+    }
+    pick.textContent=files.size?'补选原曲':'选择原曲';
     const missing=ids.filter(id=>!files.has(id));
-    if(missing.length){status.textContent='还需选择：'+missing.join('、');return}
+    if(missing.length){status.textContent=files.size?'还需选择：'+missing.join('、'):hint;return}
     const token=job={};pick.disabled=true;clear.textContent='取消';
+    icon(listen,'play','正在准备浏览器试听');
     try{
       const blob=await mixFiles(plan,files,()=>job===token,text=>{status.textContent=text});
       if(job!==token)return;
-      files.clear();urls.set(null,URL.createObjectURL(blob));
-      download.href=urls.get(null);download.hidden=false;pick.hidden=true;
-      status.textContent='已拼接 · 点击播放整段，或点时间线跳转。';
-    }catch(e){if(job===token)status.textContent=e.message}
+      urls.set(null,URL.createObjectURL(blob));
+      listen.disabled=download.hidden=false;pick.hidden=true;
+      icon(listen,'play','播放整段拼接');
+      status.textContent='点 ▶ 在浏览器播放，或点时间线跳转。修改阶段时可复用已选原曲。';
+    }catch(e){if(job===token){status.textContent=e.message;icon(listen,'play','请检查本地原曲');pick.textContent='重新选择'}}
     finally{if(job===token){job=null;pick.disabled=false;clear.textContent='清除'}}
-  };
-  return {source,dispose,paint};
+  }
+  return {source,dispose,paint,prepare};
 }
