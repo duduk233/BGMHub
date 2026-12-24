@@ -1,0 +1,33 @@
+# 模块与适配器
+
+[首页](../README.md) · [数据格式](../playbook/formats.md) · [贡献指南](../CONTRIBUTING.md)
+
+```text
+音乐目录 + 可选标注 → libraries/local/catalog.py → 索引 JSON
+                        ↑ core/audio.py            ├→ find.js → 查询、依据、接缝
+其他格式的索引 → libraries/<名称>/adapter.js         └→ web/render.py → 离线 HTML
+                                      两个入口共用 core/search.js
+```
+
+| 模块 | 契约 |
+|---|---|
+| [core/search.js](../core/search.js) | `prepare(doc)` 创建独立查询实例。`explain` 返回候选与筛除诊断，`describe` 还原证据，`join` 比较相邻区间。只读索引，无文件或网络访问。 |
+| [core/audio.py](../core/audio.py) | 从本地 FFmpeg 读取时长和 R128 M。每 100 ms 存一个以时间格结束点计时的值，单位为 0.1 LUFS；前 3 格和非有限值为 `null`。 |
+| [core/annotation.py](../core/annotation.py) | 独立的分块、匿名 WAV 和完整答卷校验工具。目录导入接受部分标注，正式盲标回收有更严格的要求。 |
+| [web/](../web/) | 模板、样式和交互；打包时将受信任的适配代码、许可证与转义后的数据写入单个 HTML。`scene_links.js` 负责表单、定位和证据恢复。 |
+| [libraries/](../libraries/) | 曲库标识、来源字段、时间映射、标签扩展与界面定制。普通目录和千星兼容适配分开维护。 |
+| [skills/bgmhub/](../skills/bgmhub/SKILL.md) | 用当前库的 `--schema` 翻译需求，调用本地 CLI。引擎不处理自由文本意图。 |
+
+## 接入新曲库
+
+1. **优先使用目录导入。** 文件名加 `.bgm.json` 提供局部标注，`--spec` 指定自定义词表。只换词表不需要写 JS。
+2. **已有索引时**，对照[最小示例](../examples/library.json)提供 `info`、`fields`、`spec`、`tracks`。`info` 应能区分数据版本。ID 要唯一，全部使用字符串或全部使用安全整数。时间用整数毫秒，左闭右开。轨道含 `duration_ms` 和按时间升序、互不重叠的 `segments`；每段的 `values` 字符顺序严格对应 `fields`。响度、专辑和复听信息可选。缺失区间保持未知。
+3. **旧格式需要转换时**，在 `libraries/<名称>/adapter.js` 提供 `prepare(doc)`，参考[兼容实现](../libraries/miliastra/adapter.js)。Node 导出模块，浏览器脚本暴露 `BgmSearch`。统一用 `api.idOf` 读取曲目和候选 ID。命令 `node find.js --profile 名称 索引.json --schema` 检查字段与权限。
+4. **需要离线页时**，在该目录提供 `view.js`，定义 `libraryView(doc, examples, prefix)`，返回 `name` 及可选的 `audio(track)`、`shortcuts`、`actions` 等。省略 `audio` 时只显示时间和依据。调用 `web.render.render(doc, profile_dir, examples, audio_prefix='./')`，返回索引字符串和 HTML。只传项目内审查过的适配器路径。
+5. **验收**：同一查询在 CLI 与页面中应产生相同的片段和顺序。测试并列、缺口、精确起点、重复 ID、拒绝篡改、无响度及跨段转折。不要把曲库名称、曲目数量或外部 ID 写入共享引擎。
+
+## 排序与回放
+
+候选起点来自曲首尾、分段边界、覆盖阈值交点，以及查询启用的转折窗或局部峰。每阶段等权，主导按 1、次要按 0.6 计时；情绪优先时，阶段得分为 `(2 × 情绪氛围均分 + 原阶段均分) / 3`，转折检查两侧各最多 3 秒。未知只表示证据不足。必须项待判的候选排在明确达标者之后，同分按 ID、起点排序。
+
+网页依据包含归一化查询、库版本和候选详情。重新载入时先按当前库复算，再对照完整候选。该流程可检查结果一致性，不能认证文件作者。详见[检索规则](../playbook/steps/07-retrieval.md)。

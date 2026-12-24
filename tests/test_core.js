@@ -1,0 +1,78 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {prepare}=require('../core/search.js');
+const {sceneLinks}=require('../web/scene_links.js');
+const {search,schema,record,compare}=require('../find.js');
+
+function library(){
+  const fields=['cue.storm','cue.calm','color.wood','mix.drive'];
+  const spec={sourceFields:['artist'],tags:[
+    {id:fields[0],emotional:true,aliases:['rain'],use:'core'},
+    {id:fields[1],emotional:true},{id:fields[3],use:'energy'}
+  ],groups:[{prefix:'color',use:'timbre',terms:['wood']}]};
+  const span=(start_ms,end_ms,values)=>({start_ms,end_ms,values});
+  const tracks=[{id:'Alpha #1, 雨&风',title:'Rain',source:{artist:'A'},duration_ms:8000,
+    segments:[span(0,4000,'2012'),span(4000,8000,'0210')]},
+    {id:'untagged',title:'untagged',duration_ms:8000,segments:[]}];
+  return {fields,spec,tracks,default_ms:8000,info:{format:'test'}};
+}
+
+test('custom roles, aliases, filters and nonnumeric IDs work without a game profile',()=>{
+  const doc=library();
+  const q={phases:[{ms:4000,must:['rain'],energy:'2'},{ms:4000,must:['calm'],energy:'0'}],ranking:'emotion'};
+  const [h,unknown]=search(doc,q).hits;
+  assert.equal(h.id,doc.tracks[0].id);
+  assert.equal(h.score,1);
+  assert.equal(h.turns[0].score,1);
+  assert.deepEqual(h.joins[0].shared,['color.wood']);
+  assert.equal(unknown.uncertain,true);
+  assert.equal(unknown.turns[0].score,0);
+  assert.equal(unknown.stages[0].values['cue.storm']['?'],4000);
+  assert.equal(search(doc,{...q,source:{artist:'A'}}).hits.length,1);
+  assert.throws(()=>search(doc,{phases:[{ms:1000,must:['wood']}]}));
+  assert.throws(()=>search(doc,{...q,source:{city:'none'}}));
+  for(const key of ['bgm_id','game_range','node_params'])assert.ok(!Object.hasOwn(h,key));
+});
+
+test('empty presets, encoded clip links and exported evidence round-trip',()=>{
+  const doc=library(),api=prepare(doc),links=sceneLinks(doc,api,[]);
+  assert.equal(links.open('').phases[0].ms,8000);
+  const hash='#clip='+encodeURIComponent(doc.tracks[0].id)+',12,4567';
+  const request=links.open(hash),h=api.find(request)[0];
+  assert.equal(links.address(request,h),hash);
+  assert.equal(h.start_ms,12);
+  assert.equal(api.find({...request,query:request.query.toLowerCase()}).length,0);
+  const data=JSON.parse(JSON.stringify({info:doc.info,request,candidate:api.describe(h)}));
+  assert.deepEqual(links.restore(data).pinned,request);
+  data.candidate.score=42;
+  assert.throws(()=>links.restore(data));
+});
+
+test('empty dictionary supports timing and loudness but rejects missing energy',()=>{
+  const doc={fields:[],spec:{tags:[]},tracks:[{id:'x',duration_ms:1000,segments:[],loudness:Array(10).fill(-200)}]};
+  const api=prepare(doc);
+  assert.equal(api.find({phases:[{ms:1000}],shape:'steady'})[0].edge.entry,-20);
+  assert.throws(()=>api.compile([{ms:1000,energy:'0'}]));
+});
+
+test('duplicate IDs and ambiguous aliases cannot select the wrong evidence',()=>{
+  const d=library();d.tracks[1].id=d.tracks[0].id;
+  assert.throws(()=>prepare(d));
+  const x=library();x.spec.tags[0].aliases.push('calm');
+  assert.throws(()=>prepare(x));
+});
+
+test('agent can discover custom roles and re-check both sides of a join against the library',()=>{
+  const doc=library(),api=prepare(doc),s=schema(doc,api);
+  assert.equal(s.tags[0].emotional,true);
+  assert.equal(s.tags[2].preferenceOnly,true);
+  assert.equal(s.energy,'mix.drive');
+  const q={phases:[{ms:4000,prefer:['rain']}],limit:1};
+  const a=record(doc,api,q,1),b=record(doc,api,{phases:[{ms:4000,prefer:['calm']}]},1);
+  assert.deepEqual(compare(doc,api,a,b),{span_ms:1000,from:null,to:null,delta_lu:null,shared:['color.wood']});
+  assert.throws(()=>record(doc,api,q,2));
+  assert.throws(()=>record(doc,api,{...q,source:{artist:'A'}},1));
+  b.candidate.end_ms--;
+  assert.throws(()=>compare(doc,api,a,b));
+});

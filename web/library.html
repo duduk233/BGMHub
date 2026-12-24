@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<!-- __LICENSE__ -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f3f7ff">
+<title>BGMHub</title>
+<style>__STYLE__</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" style="position:absolute;width:0;height:0" aria-hidden="true">
+  <symbol id="wave" viewBox="0 0 24 24"><path d="M3 10v4m4.5-8v12M12 3v18m4.5-14v10M21 9v6" stroke-width="2.6"/></symbol>
+  <symbol id="magnify" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/></symbol>
+  <symbol id="upload" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></symbol>
+  <symbol id="help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.3 9a2.8 2.8 0 1 1 4.3 2.4Q12 12.4 12 14m0 3v.1"/></symbol>
+  <symbol id="tune" viewBox="0 0 24 24"><path d="M3 6h10m4 0h4M3 12h4m4 0h10M3 18h10m4 0h4M14 4v4m-4 2v4m4 2v4"/></symbol>
+  <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="7" width="12" height="14" rx="2"/><path d="M15 4V3H5a1 1 0 0 0-1 1v12"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M8 4.8v14.4L19.5 12Z"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path d="M9 6v12m6-12v12" stroke-width="4" stroke-linecap="butt"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+  <symbol id="sort" viewBox="0 0 24 24"><path d="M3 6h18M3 12h12M3 18h6"/></symbol>
+  <symbol id="reset-icon" viewBox="0 0 24 24"><path d="M4 10a8.3 8.3 0 1 1 .8 7M4 4v6h6"/></symbol>
+  <symbol id="add" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+  <symbol id="time-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
+  <symbol id="mark" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-5-7 5Z"/></symbol>
+</svg>
+<header class="wrap">
+  <div class="brand"><svg aria-hidden="true"><use href="#wave"/></svg><h1>BGMHub</h1><small id="stats"></small></div>
+  <form id="finder" role="search"><button class="icon" aria-label="搜索"><svg><use href="#magnify"/></svg></button><input id="q" type="search" aria-label="曲名、ID 或专辑" placeholder="搜索曲名、ID 或专辑" autocomplete="off"></form>
+  <div class="line tools">
+    <button id="restore" class="flat" title="载入依据" aria-label="载入依据"><svg><use href="#upload"/></svg><span>载入依据</span></button>
+    <input type="file" id="record" accept=".json,application/json" hidden>
+    <button id="info" class="icon" title="选曲说明" aria-label="选曲说明"><svg><use href="#help"/></svg></button>
+  </div>
+</header>
+<main class="wrap layout">
+  <button id="filters" class="tonal" aria-expanded="false" aria-controls="sheet"><svg><use href="#tune"/></svg>筛选</button>
+  <aside id="sheet">
+    <div class="line spread"><h2><svg><use href="#tune"/></svg>片段筛选</h2><button class="flat" id="reset"><svg><use href="#reset-icon"/></svg>重置</button></div>
+    <label class="field">场景<select id="scene"><option value="" disabled>自定义</option></select></label>
+    <div class="line spread"><div class="line"><svg><use href="#time-icon"/></svg><strong id="duration"></strong></div><button class="flat" id="new"><svg><use href="#add"/></svg>添加阶段</button></div>
+    <div class="row" id="phases"></div>
+    <div class="line controls"><label class="field">时长 · 秒<input id="sec" type="number" min="0.001" max="3600" step="0.001" inputmode="decimal" required></label><label class="field">能量<select id="energy"><option value="">不限</option><option value="0">低</option><option value="1">中</option><option value="2">高</option></select></label><button class="icon" id="drop" title="移除阶段" aria-label="移除阶段"><svg><use href="#close"/></svg></button></div>
+    <div class="row" id="choices"></div>
+    <div id="modes" role="group" aria-label="标签条件"></div>
+    <div id="terms" aria-label="标签"></div>
+    <details id="advanced"><summary>更多筛选</summary>
+      <div class="line controls"><label class="field">分类<select id="category"><option value="">全部</option></select></label><label class="field">每首保留<select id="per"><option value="1">1 段</option><option value="2">2 段</option><option value="3">3 段</option><option value="8">8 段</option></select></label></div>
+      <div class="line controls"><label class="field">首尾响度<select id="shape"><option value="">不限</option><option value="soft">轻声进入</option><option value="rise">渐强</option><option value="fall">渐弱</option><option value="steady">平稳</option></select></label><label class="field">峰值 · 第几秒<input id="cue" type="number" min="0" step="0.001" placeholder="不限" inputmode="decimal"></label></div>
+      <label class="field">指定起点 · 秒<input id="at" type="number" min="0" step="0.001" placeholder="需在搜索框填写完整 ID" inputmode="decimal"></label>
+    </details>
+    <button id="search" class="primary"><svg><use href="#magnify"/></svg>查找片段</button>
+  </aside>
+  <div id="preset" class="row" aria-label="快捷场景"></div>
+  <section class="results">
+    <p id="intro" class="note" hidden></p>
+    <div class="line spread top"><h2 id="matches" aria-live="polite"></h2><div class="line result-tools">
+      <button id="saved" class="flat" aria-pressed="false" title="只看本页收藏的曲目"><svg><use href="#mark"/></svg><span>收藏</span><span id="savedCount"></span></button>
+      <label class="sort"><svg><use href="#sort"/></svg><select id="ranking" aria-label="排序方式"><option value="">综合排序</option><option value="emotion">情绪与转折优先</option></select></label>
+    </div></div>
+    <div id="sceneInfo" class="line note"></div><div id="previous" class="ev" hidden></div>
+    <p id="loadError" class="err" role="alert" hidden></p><div id="recordInfo" class="line note" role="status"></div>
+    <p id="support" class="note"></p><p id="feedback" class="note" role="status"></p>
+    <div id="cards"></div><button id="more" class="tonal" hidden>查看更多</button>
+  </section>
+</main>
+<dialog id="about" aria-labelledby="aboutTitle">
+  <h2 id="aboutTitle">选曲说明</h2><p id="version"></p>
+  <p>偏好影响排序。必须项需覆盖本阶段至少 80%，排除项有一次听出就剔除。硬条件请复听。</p>
+  <p>单阶段列表仅提示部分命中的时长，展开可查看所有标签及未知时长。</p>
+  <p>情绪与转折优先会加强情绪和氛围权重，比较阶段边界两侧各最多 3 秒。蓝色表示选段，竖线标出转折和响度峰。</p>
+  <p>收藏按曲目 ID 保存在当前浏览器。切换场景后，可只看收藏曲目中符合新条件的片段。导出依据可保留具体时间和筛选条件。</p>
+  <p>快捷键：按 / 搜索，按 Esc 关闭筛选或停止试听。</p>
+  <form method="dialog"><button class="flat">知道了</button></form>
+</dialog>
+<div id="toast" role="status" hidden></div>
+<div class="dock" id="dock" hidden><div class="wrap"><div><strong id="now"></strong><p class="note" id="clock"></p></div><audio controls id="audio" preload="none"></audio><button id="stop" class="icon" aria-label="关闭播放器"><svg><use href="#close"/></svg></button></div></div>
+<script>__ENGINE__</script>
+<script>__LINKS__</script>
+<script>__VIEW__</script>
+<script>
+const doc=__LIBRARY__;
+__PLAYER__</script></body></html>

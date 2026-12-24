@@ -1,0 +1,9 @@
+{
+  "id": "my-cue",
+  "title": "示例片段",
+  "source": {"category": "对白"},
+  "segments": [
+    {"start_ms": 0, "end_ms": 10000, "values": {"emotion.紧张": 2, "emotion.平静": 0}},
+    {"start_ms": 10000, "end_ms": 18000, "values": {"emotion.紧张": 0, "emotion.平静": 2}}
+  ]
+}

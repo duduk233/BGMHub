@@ -1,0 +1,256 @@
+{
+  "tags": [
+    {
+      "id": "emotion.激昂",
+      "use": "core",
+      "aliases": [
+        "昂扬",
+        "振奋"
+      ],
+      "definition": "情绪向上抬起、振奋，即使没有迎战意味也成立。",
+      "contrast": "热血"
+    },
+    {
+      "id": "emotion.热血",
+      "use": "core",
+      "aliases": [
+        "热血沸腾"
+      ],
+      "definition": "明确想投入行动、迎战或拼搏；只有昂扬或被动急迫不够。",
+      "contrast": "激昂"
+    },
+    {
+      "id": "emotion.坚定",
+      "use": "prefer",
+      "aliases": [
+        "笃定"
+      ],
+      "definition": "稳定、持续的决心；声势高涨本身不够。",
+      "contrast": "激昂"
+    },
+    {
+      "id": "emotion.紧张",
+      "use": "prefer",
+      "aliases": [
+        "绷紧"
+      ],
+      "definition": "因警觉、迫近或担心失误而绷紧；分别判断恐惧和受压感。",
+      "contrast": "压迫"
+    },
+    {
+      "id": "emotion.恐怖",
+      "use": "reserve",
+      "aliases": [
+        "恐惧"
+      ],
+      "definition": "明确恐惧或想躲避，阴暗、神秘和紧迫均不足。",
+      "contrast": "紧张"
+    },
+    {
+      "id": "emotion.敬畏",
+      "use": "prefer",
+      "aliases": [],
+      "definition": "听者面对强大或神圣对象产生的震慑与肃然感。仅有仪式感时只记庄严。",
+      "contrast": "庄严"
+    },
+    {
+      "id": "emotion.悲伤",
+      "use": "prefer",
+      "aliases": [
+        "哀伤"
+      ],
+      "definition": "能听出失落或哀痛；回望、留恋可以不悲伤。",
+      "contrast": "怀念"
+    },
+    {
+      "id": "emotion.悲壮",
+      "use": "review",
+      "aliases": [],
+      "definition": "同一段需同时指出伤感与不屈的声音依据；两者前后分离时分段。",
+      "contrast": "悲伤"
+    },
+    {
+      "id": "emotion.绝望",
+      "use": "reserve",
+      "aliases": [
+        "无望"
+      ],
+      "definition": "有被困且看不到出路的感受；低落、失去或沉重均不充分。",
+      "contrast": "悲伤"
+    },
+    {
+      "id": "emotion.孤寂",
+      "use": "prefer",
+      "aliases": [
+        "孤独",
+        "寂寥"
+      ],
+      "definition": "孤身、疏离或空落；空间大、乐器少本身不够。",
+      "contrast": "悲伤"
+    },
+    {
+      "id": "emotion.怀念",
+      "use": "prefer",
+      "aliases": [
+        "眷恋"
+      ],
+      "definition": "有回望、留恋的方向感；不要求哀痛。",
+      "contrast": "悲伤"
+    },
+    {
+      "id": "emotion.喜悦",
+      "use": "prefer",
+      "aliases": [
+        "欢欣",
+        "欢喜"
+      ],
+      "definition": "明确明朗、愉悦，轻巧或故意逗弄可独立存在。",
+      "contrast": "俏皮"
+    },
+    {
+      "id": "emotion.俏皮",
+      "use": "prefer",
+      "aliases": [
+        "顽皮",
+        "调皮",
+        "淘气"
+      ],
+      "definition": "有机灵、故意逗趣的语气，如试探和应答；不要求反常错位。",
+      "contrast": "荒诞"
+    },
+    {
+      "id": "emotion.荒诞",
+      "use": "review",
+      "aliases": [],
+      "definition": "指出预期如何被突停、音色反差或夸张错位打破并形成喜剧效果。",
+      "contrast": "俏皮"
+    },
+    {
+      "id": "emotion.平静",
+      "use": "prefer",
+      "aliases": [
+        "安定"
+      ],
+      "definition": "安定、少躁动；可以清冷、疏远；轻声仍可能紧张。",
+      "contrast": "温柔"
+    },
+    {
+      "id": "emotion.温柔",
+      "use": "prefer",
+      "aliases": [
+        "温婉"
+      ],
+      "definition": "轻柔且有亲近或关怀感；不需要先有不安。",
+      "contrast": "平静"
+    },
+    {
+      "id": "emotion.治愈",
+      "use": "review",
+      "aliases": [],
+      "definition": "可指出不安如何缓解、得到安抚；同时听上文和目标段。仅有静或柔不能肯定，缺上下文难判时填未知。",
+      "contrast": "温柔",
+      "context_ms": 8000
+    },
+    {
+      "id": "atmosphere.神秘",
+      "use": "prefer",
+      "aliases": [
+        "神秘感"
+      ],
+      "definition": "有未解而引人探究的意味；悬念可以不构成恐惧。",
+      "contrast": "紧张"
+    },
+    {
+      "id": "atmosphere.压迫",
+      "use": "prefer",
+      "aliases": [
+        "压迫感"
+      ],
+      "definition": "有重量逼近、笼罩或受压制的感受；紧迫和快速本身不够。",
+      "contrast": "紧张"
+    },
+    {
+      "id": "atmosphere.开阔",
+      "use": "core",
+      "aliases": [
+        "开阔感"
+      ],
+      "definition": "空间舒展、视野打开；未必有仪式感或高响度。",
+      "contrast": "庄严"
+    },
+    {
+      "id": "atmosphere.庄严",
+      "use": "prefer",
+      "aliases": [
+        "肃穆"
+      ],
+      "definition": "音乐本身呈现仪式般的肃穆、郑重；不要求听者受到震慑。",
+      "contrast": "敬畏"
+    },
+    {
+      "id": "motion.轻盈",
+      "use": "core",
+      "aliases": [
+        "轻巧"
+      ],
+      "definition": "负重感低，长音也可轻盈；短音不必然轻。",
+      "contrast": "跳跃"
+    },
+    {
+      "id": "motion.跳跃",
+      "use": "core",
+      "aliases": [
+        "蹦跳",
+        "弹跳"
+      ],
+      "definition": "短音弹起或音型蹦跳，重拍很重时也可成立。",
+      "contrast": "轻盈"
+    },
+    {
+      "id": "motion.推进",
+      "use": "core",
+      "aliases": [
+        "持续推进"
+      ],
+      "definition": "节奏或旋律持续向前，有方向感；原地循环可以有清楚节拍。",
+      "contrast": "节拍清晰"
+    },
+    {
+      "id": "perception.能量",
+      "use": "energy",
+      "aliases": [
+        "感知能量"
+      ],
+      "definition": "整体主观强弱，独立记低、中、高；物理电平另查 LUFS。"
+    },
+    {
+      "id": "perception.节拍清晰",
+      "use": "detail",
+      "aliases": [],
+      "definition": "能否跟拍，以及拍点是否占据注意力。",
+      "contrast": "推进"
+    },
+    {
+      "id": "perception.旋律突出",
+      "use": "detail",
+      "aliases": [],
+      "definition": "旋律是否处在前景、吸引注意。",
+      "contrast": "节拍清晰"
+    }
+  ],
+  "groups": [
+    {
+      "prefix": "timbre",
+      "use": "timbre",
+      "terms": [
+        "弓弦群",
+        "铜管",
+        "吟唱人声",
+        "笛箫气声",
+        "拨弦",
+        "打击",
+        "电子合成"
+      ]
+    }
+  ]
+}

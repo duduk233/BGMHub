@@ -1,0 +1,8 @@
+{
+  "ranking": "emotion",
+  "phases": [
+    {"ms": 10000, "must": ["紧张"]},
+    {"ms": 8000, "prefer": ["平静"]}
+  ],
+  "limit": 3
+}

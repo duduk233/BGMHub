@@ -1,0 +1,22 @@
+[
+  {"name":"迎战推进","request":{"phases":[{"ms":25000,"must":["激昂"],"prefer":["热血","推进"],"energy":"2"}],"limit":3}},
+  {"name":"蓄力与落点","request":{"phases":[{"ms":25000,"prefer":["激昂","推进"]}],"cue_ms":21000,"shape":"fall","limit":3}},
+  {"name":"雨后闲谈","request":{"phases":[{"ms":23500,"prefer":["平静","温柔"],"energy":"0"}],"shape":"soft","limit":3}},
+  {"name":"灯市热闹","request":{"phases":[{"ms":18000,"prefer":["璃月","海灯节","拨弦","喜悦"]}],"limit":3}},
+  {"name":"蹦跳的小动物","request":{"phases":[{"ms":9500,"must":["跳跃"],"prefer":["轻盈","俏皮"]}],"limit":3}},
+  {"name":"开阔的飞行","request":{"phases":[{"ms":42000,"must":["开阔"],"prefer":["风","轻盈"]}],"shape":"rise","limit":3}},
+  {"name":"庄严仪式","request":{"phases":[{"ms":30000,"prefer":["庄严","敬畏","吟唱人声"]}],"limit":3}},
+  {"name":"危机后反击","request":{"phases":[{"ms":10000,"prefer":["紧张","压迫"]},{"ms":22000,"must":["激昂"],"prefer":["热血","坚定"],"energy":"2"}],"cue_ms":10000,"limit":3}},
+  {"name":"悬疑但避开恐怖","request":{"phases":[{"ms":28000,"prefer":["神秘","紧张"],"exclude":["恐怖"]}],"limit":3}},
+  {"name":"轻快而不急迫","request":{"phases":[{"ms":20500,"must":["轻巧"],"prefer":["喜悦"],"exclude":["紧张"]}],"limit":3}},
+  {"name":"故地重游","request":{"phases":[{"ms":36000,"prefer":["怀念","孤寂","笛箫气声"]}],"shape":"steady","limit":3}},
+  {"name":"战斗音乐分类内找热血","request":{"phases":[{"ms":55000,"must":["热血"],"prefer":["铜管","打击"]}],"source":{"category":"战斗音乐"},"limit":3}},
+  {"name":"雪地跋涉","request":{"phases":[{"ms":31000,"prefer":["龙脊雪山","冰","孤寂"]}],"limit":3}},
+  {"name":"对峙到平静","request":{"phases":[{"ms":15000,"prefer":["压迫","紧张"]},{"ms":20000,"prefer":["平静","治愈"],"energy":"0"}],"shape":"fall","limit":3}},
+  {"name":"欢快的日常探索","request":{"phases":[{"ms":48000,"prefer":["轻盈","俏皮","拨弦"]}],"source":{"category":"探索音乐"},"limit":3}},
+  {"name":"近两分钟的追逐","request":{"phases":[{"ms":115000,"must":["推进"],"prefer":["紧张","节拍清晰"]}],"limit":3}},
+  {"name":"清冷的湖畔","request":{"phases":[{"ms":26000,"prefer":["水","平静","弓弦群"]}],"limit":3}},
+  {"name":"肃穆的告别","request":{"phases":[{"ms":40000,"prefer":["悲伤","悲壮","庄严"],"exclude":["绝望"]}],"limit":3}},
+  {"name":"小插曲中的荒诞感","request":{"phases":[{"ms":8000,"prefer":["荒诞","俏皮","跳跃"]}],"perTrack":2,"limit":3}},
+  {"name":"潜入、被发现、逃离","request":{"phases":[{"ms":12000,"prefer":["神秘"],"energy":"0"},{"ms":5000,"prefer":["紧张","压迫"]},{"ms":17000,"must":["推进"],"energy":"2"}],"cue_ms":12000,"limit":3}}
+]

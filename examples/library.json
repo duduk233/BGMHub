@@ -1,0 +1,30 @@
+{
+  "info": {"name": "示例曲库", "format": "bgmhub-demo-1", "tracks": 3, "segments": 5},
+  "default_ms": 18000,
+  "fields": ["emotion.紧张", "emotion.平静", "timbre.弓弦群"],
+  "spec": {
+    "tags": [
+      {"id": "emotion.紧张", "use": "core"},
+      {"id": "emotion.平静", "use": "core"},
+      {"id": "timbre.弓弦群", "use": "timbre"}
+    ]
+  },
+  "tracks": [
+    {
+      "id": "cue-A", "title": "桥上的脚步", "duration_ms": 24000,
+      "segments": [
+        {"start_ms": 0, "end_ms": 3000, "values": "010", "evidence": "示例：前三秒是引子。"},
+        {"start_ms": 3000, "end_ms": 13000, "values": "202", "evidence": "示例：第 3 秒起紧张感占主导。"},
+        {"start_ms": 13000, "end_ms": 24000, "values": "021", "evidence": "示例：第 13 秒转为平静，弦乐延续。"}
+      ]
+    },
+    {
+      "id": "cue-B", "title": "走廊尽头", "duration_ms": 18000,
+      "segments": [
+        {"start_ms": 0, "end_ms": 9000, "values": "101", "evidence": "示例：紧张仅为次要感受。"},
+        {"start_ms": 9000, "end_ms": 18000, "values": "020", "evidence": "示例：比目标提前一秒转折。"}
+      ]
+    },
+    {"id": "cue-C", "title": "未标注片段", "duration_ms": 20000, "segments": []}
+  ]
+}
