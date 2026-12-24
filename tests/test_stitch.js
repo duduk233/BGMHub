@@ -1,0 +1,107 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {test}=require('node:test');
+const fs=require('node:fs');
+const path=require('node:path');
+const {tmpdir}=require('node:os');
+const {spawnSync}=require('node:child_process');
+const {createService}=require('../integrations/miliastra.js');
+const {render,validatePlan}=require('../integrations/render.js');
+
+function fixture(){
+  const doc=structuredClone(require('../examples/library.json'));
+  doc.tracks.forEach((t,i)=>{
+    t.bgm_id=100+i;t.loudness=Array(Math.ceil(t.duration_ms/100)).fill(-180-i*80);
+  });
+  return doc;
+}
+const run=createService(fixture);
+const phases=[{ms:10000,prefer:['紧张'],bgm_id:100,at_ms:3000},{ms:8000,prefer:['平静'],bgm_id:101,at_ms:9000}];
+const planFor=ms=>run('bgmhub_stitch',{phases,crossfade_ms:ms});
+
+test('timeline, source handles and seam diagnostics preserve requested cut times',async()=>{
+  for(const fade of [0,600,2000]){
+    const plan=await planFor(fade);
+    validatePlan(plan);
+    assert.equal(plan.duration_ms,18000);
+    assert.deepEqual(plan.clips.map(c=>[c.bgm_id,c.start_ms,c.end_ms,c.timeline_start_ms,c.timeline_end_ms]),
+      [[100,3000,13000+fade,0,10000],[101,9000,17000,10000,18000]]);
+    assert.equal(plan.joins[0].at_ms,10000);
+    assert.equal(plan.joins[0].delta_lu,-8);
+    assert.deepEqual(plan.joins[0].suggestion,{lower_clip:1,by_db:4});
+    assert.equal(plan.clips[0].url,`https://bgmhub.pages.dev/#clip=100,3000,${13000+fade}`);
+  }
+});
+
+test('automatic search considers the next cut, retains unknowns, and enforces explicit constraints',async()=>{
+  const same=[phases[0],{...phases[1],bgm_id:100,at_ms:13000}];
+  await assert.rejects(run('bgmhub_stitch',{phases:same}),/相邻换曲/);
+  const any=await run('bgmhub_stitch',{phases:same,tracks:'any'});
+  assert.equal(any.clips[1].bgm_id,100);
+  assert.deepEqual(any.joins[0].shared,['timbre.弓弦群']);
+  const auto=await run('bgmhub_stitch',{phases:[{ms:8000,prefer:['紧张']},same[1]]});
+  assert.equal(auto.clips[0].bgm_id,101);
+  const pending=await run('bgmhub_stitch',{phases:[{bgm_id:102,ms:3000,must:['紧张']},phases[1]]});
+  assert.equal(pending.uncertain,true);
+  assert.equal(pending.clips[0].phase_match.values['emotion.紧张']['?'],3000);
+  const short=await run('bgmhub_stitch',{phases,crossfade_ms:200});
+  assert.equal(short.joins[0].delta_lu,null);
+  assert.equal(short.joins[0].review,true);
+  for(const q of [{phases:[phases[0]]},{phases,tracks:'unknown'},{phases,crossfade_ms:5001},
+    {phases:[{ms:5},phases[1]],crossfade_ms:6},{phases:[{at_ms:2000,ms:3000},phases[1]]},
+    {phases:[{bgm_id:999,ms:3000},phases[1]]},{phases:[{...phases[0],at_ms:14001},phases[1]]},
+    {phases:[{...phases[0],exclude:['平静']},phases[1]],crossfade_ms:500},
+    {phases:[{...phases[0],ms:5000,at_ms:15000},phases[1]],crossfade_ms:5000}])
+    await assert.rejects(run('bgmhub_stitch',q));
+});
+
+test('crossfade handles cannot dilute a must or violate the incoming exclusion',async()=>{
+  const first={...phases[0],must:['紧张'],prefer:[]};
+  const plan=await run('bgmhub_stitch',{phases:[first,phases[1]],crossfade_ms:3000});
+  assert.equal(plan.clips[0].score,1);
+  assert.equal(plan.clips[0].phase_match.end_ms,13000);
+  await assert.rejects(run('bgmhub_stitch',{phases:[first,{bgm_id:101,at_ms:0,ms:4000,exclude:['平静']}],
+    crossfade_ms:600}),/第 1 段/);
+  await assert.rejects(run('bgmhub_stitch',{phases:[{ms:600000},{ms:1}]}),/10 分钟/);
+});
+
+test('render rejects inconsistent timelines, arbitrary file names and missing sources',async t=>{
+  const folder=fs.mkdtempSync(path.join(tmpdir(),'bgmhub-test-'));
+  t.after(()=>fs.rmSync(folder,{recursive:true,force:true}));
+  const plan=await planFor(600),dest=path.join(folder,'out.wav');
+  assert.throws(()=>render(plan,folder,dest),/100/);
+  assert.throws(()=>validatePlan({...plan,duration_ms:19000}));
+  for(const change of [{start_ms:-1},{end_ms:13000},{timeline_end_ms:10001},{bgm_id:'../100'}]){
+    const copy=structuredClone(plan);Object.assign(copy.clips[0],change);
+    assert.throws(()=>validatePlan(copy));
+  }
+  assert.equal(fs.existsSync(dest),false);
+});
+
+// Blank PCM buffers exercise trimming and container lengths without musical material.
+function silentWav(ms){
+  const bytes=ms*96,b=Buffer.alloc(44+bytes);
+  b.write('RIFF');b.writeUInt32LE(bytes+36,4);b.write('WAVEfmt ',8);b.writeUInt32LE(16,16);
+  b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);b.writeUInt32LE(48000,24);b.writeUInt32LE(96000,28);
+  b.writeUInt16LE(2,32);b.writeUInt16LE(16,34);b.write('data',36);b.writeUInt32LE(bytes,40);
+  return b;
+}
+test('FFmpeg CLI: exact PCM frame count, no overwrites or padding of short files',{
+  skip:spawnSync('ffmpeg',['-version']).status!==0
+},async t=>{
+  const dir=fs.mkdtempSync(path.join(tmpdir(),'bgmhub render '));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  for(const id of [100,101])fs.writeFileSync(path.join(dir,id+'.wav'),silentWav(18000));
+  for(const fade of [0,600]){
+    const plan=await planFor(fade),file=path.join(dir,'plan.json'),out=path.join(dir,fade+'.wav');
+    fs.writeFileSync(file,JSON.stringify(plan));
+    const r=spawnSync(process.execPath,[require.resolve('../integrations/mcp.js'),'render',file,dir,out]);
+    assert.equal(r.status,0,String(r.stderr));
+    assert.equal(fs.statSync(out).size,44+18000*48*4);
+    assert.throws(()=>render(plan,dir,out),/已存在/);
+  }
+  fs.writeFileSync(path.join(dir,'101.wav'),silentWav(12000));
+  const plan=await planFor(600),out=path.join(dir,'short.wav');
+  assert.throws(()=>render(plan,dir,out),/不足|失败/);
+  assert.equal(fs.existsSync(out),false);
+});

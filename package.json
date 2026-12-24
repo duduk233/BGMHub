@@ -1,9 +1,12 @@
 {
   "name": "dsh-plugin-bgmhub-miliastra",
-  "version": "0.2.0",
-  "description": "千星奇域 7.3 分段配乐检索 · DeepSeek Harness 与 OpenCode MCP",
+  "version": "0.3.0",
+  "description": "千星奇域 7.3 自然语言选曲、跨曲拼接与本地 WAV 导出 · DeepSeek Harness / OpenCode MCP",
+  "keywords": ["dsh-plugin", "miliastra", "opencode", "mcp", "bgm", "audio-editing"],
+  "homepage": "https://github.com/duduk233/BGMHub/tree/main/integrations",
+  "publishConfig": {"access": "public", "registry": "https://registry.npmjs.org/"},
   "license": "MIT",
-  "repository": "github:duduk233/BGMHub",
+  "repository": {"type":"git","url":"git+https://github.com/duduk233/BGMHub.git"},
   "engines": {"node": ">=22"},
   "main": "./integrations/dsh.mjs",
   "exports": {
@@ -14,7 +17,7 @@
     "./package.json": "./package.json"
   },
   "bin": {"bgmhub-miliastra": "integrations/mcp.js"},
-  "files": ["core/search.js", "libraries/miliastra/adapter.js", "libraries/miliastra/queries.json", "libraries/miliastra/rescue.json", "integrations/", "skills/bgmhub-miliastra/SKILL.md"],
+  "files": ["core/search.js", "libraries/miliastra/adapter.js", "libraries/miliastra/queries.json", "libraries/miliastra/rescue.json", "integrations/README.md", "integrations/client.js", "integrations/cordis.patch.yml", "integrations/dsh.mjs", "integrations/mcp.js", "integrations/miliastra.js", "integrations/render.js", "integrations/skill.mjs", "integrations/stitch.js", "skills/bgmhub-miliastra/SKILL.md"],
   "dsh": {
     "bundle": {"patch": "./integrations/cordis.patch.yml"},
     "client": {"platform": "web", "inject": ["@deepseek-ai/dsh-client-ui-tool"]}

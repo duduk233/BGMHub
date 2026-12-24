@@ -2,12 +2,13 @@
 const {createHash}=require('node:crypto');
 const {readFile}=require('node:fs/promises');
 const {prepare}=require('../libraries/miliastra/adapter.js');
+const {stitch}=require('./stitch.js');
 const scenes=[...require('../libraries/miliastra/queries.json'),require('../libraries/miliastra/rescue.json')];
 const site='https://bgmhub.pages.dev/';
 const catalog='catalog-7.3-v1.json';
 const mirror='https://4687ecd1.bgmhub.pages.dev/';
 const digest='63391ce6a40052be92d3bb3b3080d472e170e6365a091d55319e5ae82da01ba0';
-const instructions='按剧情查千星奇域配乐：先用 bgmhub_schema 确认标签，再按时序调用 bgmhub_search。用 bgmhub_segments 展示单曲拆段。返回 ID、原曲时间、转折和链接。AI 听感未经逐条人审；未知、待判、并列和大响度差要说明。不要推断真机节点参数。';
+const instructions='按剧情查千星奇域配乐：先用 bgmhub_schema 确认标签。单曲连续选段用 bgmhub_search；跨曲剪辑用 bgmhub_stitch，把每阶段时长换为毫秒，按顺序列出演出时间、曲目 ID、原曲时间、接缝和链接。单曲拆段用 bgmhub_segments。AI 听感未经逐条人审，未知、待判、并列和大响度差要说明。拼接方案可保存为 JSON，用 bgmhub-miliastra render 结合用户授权的本地曲库导出 WAV。不要推断真机节点参数。';
 const words={type:'array',items:{type:'string'},maxItems:56};
 const phase={type:'object',required:['ms'],additionalProperties:false,properties:{
   ms:{type:'integer',minimum:1,maximum:3600000},must:words,prefer:words,exclude:words,
@@ -27,7 +28,14 @@ const tools=[
     cue_ms:{type:'integer',minimum:0,description:'距演出开始的目标响度峰毫秒数'},
     shape:{type:'string',enum:['rise','fall','soft','steady'],description:'首尾响度：rise、fall、soft 或 steady'},
     limit:{type:'integer',minimum:1,maximum:5,description:'返回 1–5 条，默认 3 条'}
-  })
+  }),
+  tool('bgmhub_stitch','按剧情分段拼接千星奇域 BGM，返回可导出的剪辑时间线、共同音色和响度建议。保留各阶段入点与总时长。',{
+    phases:{type:'array',minItems:2,maxItems:6,items:{...phase,properties:{...phase.properties,
+      bgm_id:{type:'integer',minimum:1},at_ms:{type:'integer',minimum:0}
+    }},description:'2–6 段，例 [{"ms":10000,"prefer":["紧张"]},{"ms":8000,"prefer":["平静"]}]。可加 must、exclude、energy、bgm_id 或固定 bgm_id + at_ms。'},
+    crossfade_ms:{type:'integer',minimum:0,maximum:5000,description:'从每个切点开始交叉淡化的毫秒数，默认 0 直接切换。前段需有足够尾音。'},
+    tracks:{type:'string',enum:['different','any'],description:'different 相邻换曲（默认）；any 允许同曲剪接'}
+  },['phases'])
 ];
 
 // Both transports validate here. The model cannot choose a file or a network destination.
@@ -102,17 +110,19 @@ function createService(loader=load){
       });
       return {...meta,bgm_id:t.bgm_id,title:t.title,duration_ms:t.duration_ms,segments};
     }
-    const {scene,phases,limit=3,...options}=args;
-    const request={...(scene?scenes[scene-1].request:{ranking:'emotion',phases}),...options,limit};
-    const {hits,...diagnostics}=api.explain(request);
-    return {...meta,request,diagnostics,candidates:hits.map(h=>{
+    function describe(h){
       const t=tracks.get(h.bgm_id),d=api.describe(h);
       const pieces=t.segments.flatMap((s,i)=>s.start_ms<h.end_ms&&s.end_ms>h.start_ms?
         [{number:i+1,start_ms:s.start_ms,end_ms:s.end_ms,ai_note:s.evidence}]:[]);
       return {bgm_id:h.bgm_id,title:t.title,start_ms:h.start_ms,end_ms:h.end_ms,url:link(h.bgm_id,h),
         score:h.score,uncertain:h.uncertain,needsReview:h.needsReview,stages:h.stages,turns:h.turns,
         joins:h.joins,edge:d.edge,cue:h.cue,total_segments:t.segments.length,segments:pieces};
-    })};
+    }
+    if(name==='bgmhub_stitch')return {...meta,...stitch(api,tracks,args,describe)};
+    const {scene,phases,limit=3,...options}=args;
+    const request={...(scene?scenes[scene-1].request:{ranking:'emotion',phases}),...options,limit};
+    const {hits,...diagnostics}=api.explain(request);
+    return {...meta,request,diagnostics,candidates:hits.map(describe)};
   };
 }
 module.exports={createService,decode,instructions,tools};

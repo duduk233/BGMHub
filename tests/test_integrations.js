@@ -90,7 +90,10 @@ test('DSH cards: no autoplay, exact clip start, one active player, release at en
   }
   const ctx={effect:fn=>fn(),slots:{inject:(_,fn)=>fn(),register:({key},view)=>{rows[key]=view}}};
   const load=({factory})=>factory(()=>react).apply(ctx);
+  const link={click(){this.clicked=true}};
+  let saved;
   runInNewContext(readFileSync(require.resolve('../integrations/client.js'),'utf8'),{
+    document:{createElement:()=>link},Blob,URL:{createObjectURL:blob=>{saved=blob;return 'blob:test'}},
     window:{__ModuleLoader__:{load}},Audio,setTimeout:noop,clearTimeout:noop,
     requestAnimationFrame:noop,cancelAnimationFrame:noop
   });
@@ -115,4 +118,13 @@ test('DSH cards: no autoplay, exact clip start, one active player, release at en
   players[1].ontimeupdate();
   assert.equal(players[1].paused,true);
   assert.equal(players[1].src,null);
+  const plan=await createService(example)('bgmhub_stitch',{phases:[{ms:5000},{ms:6000}],crossfade_ms:600});
+  block.content[0].text=JSON.stringify(plan);
+  const view=rows.bgmhub_stitch({block,toolName:'bgmhub_stitch'});
+  const save=view.children[0].children.find(n=>n?.children?.[0]==='保存剪辑方案');
+  save.props.onClick();
+  assert.equal(link.download,'timeline.bgmhub.json');
+  assert.equal(link.clicked,true);
+  assert.deepEqual(JSON.parse(await saved.text()),JSON.parse(JSON.stringify(plan)));
+  assert.equal(players.length,2);
 });

@@ -30,7 +30,9 @@ integrations/cordis.patch.yml
 integrations/dsh.mjs
 integrations/mcp.js
 integrations/miliastra.js
+integrations/render.js
 integrations/skill.mjs
+integrations/stitch.js
 libraries/local/catalog.py
 libraries/local/view.js
 libraries/miliastra/README.md
@@ -61,6 +63,7 @@ tests/test_cli.js
 tests/test_core.js
 tests/test_integrations.js
 tests/test_local.py
+tests/test_stitch.js
 web/library.html
 web/player.css
 web/player.js

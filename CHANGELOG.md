@@ -1,5 +1,11 @@
 # 更新记录
 
+## 0.3.0 · 按剧情跨曲拼接
+
+- [DSH 和 MCP](integrations/README.md) 新增 `bgmhub_stitch`，按 2–6 个阶段组合曲目，支持固定原曲起点、交叉淡化与响度建议。
+- DSH 卡片可保存剪辑方案。`bgmhub-miliastra plan` 从结构化请求生成时间线，`render` 使用本地授权音源和 FFmpeg 导出 WAV。
+- npm 包 `dsh-plugin-bgmhub-miliastra` 同时提供 DSH 插件、Skill、MCP 服务和命令行工具。
+
 ## 0.2.0 · 全曲分段与助手接入
 
 - [千星奇域 7.3](https://bgmhub.pages.dev/) 可查看 207 首、2,473 段的时间、情绪变化和 AI 听感。分段列表标出实际截取范围。

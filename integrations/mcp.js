@@ -28,6 +28,25 @@ async function dispatch(message,call){
 }
 async function main(){
   const call=createService();
+  const [cmd,...args]=process.argv.slice(2);
+  if(cmd){
+    const fs=require('node:fs');
+    const read=file=>JSON.parse(fs.readFileSync(file,'utf8').replace(/^\uFEFF/,''));
+    if(cmd==='plan'&&args.length===2){
+      const plan=await call('bgmhub_stitch',read(args[0]));
+      fs.writeFileSync(args[1],JSON.stringify(plan,null,2)+'\n',{flag:'wx'});
+      console.log(`${plan.clips.length} 段 · ${plan.duration_ms/1000} 秒 · ${args[1]}`);
+    }else if(cmd==='render'&&args.length===3){
+      const plan=read(args[0]);
+      require('./render.js').render(plan,args[1],args[2]);
+      console.log(`${plan.duration_ms/1000} 秒 · ${args[2]}`);
+    }else if(cmd==='--version')console.log(version);
+    else{
+      console.log('bgmhub-miliastra                MCP stdio\nbgmhub-miliastra plan query.json plan.json\nbgmhub-miliastra render plan.json LOCAL_AUDIO_DIR output.wav');
+      if(cmd!=='--help')process.exitCode=1;
+    }
+    return;
+  }
   for await(const line of createInterface({input:process.stdin,crlfDelay:Infinity})){
     let input;
     try{input=JSON.parse(line)}catch{console.log(JSON.stringify({jsonrpc:'2.0',id:null,error:{code:-32700,message:'Parse error'}}));continue}

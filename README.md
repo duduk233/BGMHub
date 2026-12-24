@@ -1,16 +1,25 @@
 # BGMHub
 
-**从千星奇域 7.3 的 207 首配乐、2,473 个标注段里，按剧情和时长找一段原曲。**
+**从千星奇域 7.3 的 207 首配乐、2,473 个标注段里，按剧情和时长选曲、跨曲拼接。**
 
 [打开选曲网站](https://bgmhub.pages.dev/) · [DSH 音乐卡片与 OpenCode 接入](integrations/README.md) · [下载发行版](https://github.com/duduk233/BGMHub/releases/latest) · [导入自己的曲库](docs/usage.md) · [标注方法](playbook/README.md) · [MIT](LICENSE)
 
 打开[「援军抵达」](https://bgmhub.pages.dev/#scene=21)，点《厄难之年》的 **全曲 10 段**。蓝色标出第 6–10 段，情绪依次是激昂 → 温柔 → 怀念 → 平静。第 6 段从 1:00 开始，这次只取 **1:05.2–1:55.2**，正好 50 秒。点时间试听各段，点标签查看 AI 听感。书签保存选段的起止时间。
 
-分段是原曲时间轴上的标注。你可以从一段中间开始，跨过多个标注段，始终使用同一首连续的原曲。听感由 AI 生成，剪辑前请复听。
+网页在原曲时间轴上标注分段。你可以从一段中间开始，跨过多个标注段。听感由 AI 生成，剪辑前请复听。
 
 ### 用自然语言选曲
 
-在 [DeepSeek Harness 或 OpenCode](integrations/README.md) 里说：「前 10 秒紧张，后 8 秒平静，给我三段，标出转折。」宿主把剧情转成检索条件，返回曲目 ID、原曲时间、分段听感和定位链接。DSH Web 还支持在对话卡片内试听。网页搜索框可直接搜曲名、ID 或专辑。
+在 DeepSeek Harness 或 OpenCode 里说：「前 10 秒紧张，然后换一首平静的 8 秒，交叉淡化 0.6 秒，保存拼接方案。」宿主把剧情转成检索条件，插件返回 18 秒时间线、原曲位置和接缝建议。DSH Web 可以逐段试听、保存方案。配合已获授权的本地音源和 FFmpeg，可导出 WAV。
+
+安装 [dsh-plugin-bgmhub-miliastra](https://www.npmjs.com/package/dsh-plugin-bgmhub-miliastra)（Node.js 22+），按宿主任选一行：
+
+```sh
+dsh plugin --profile web add dsh-plugin-bgmhub-miliastra
+opencode mcp add bgmhub -- npx -y dsh-plugin-bgmhub-miliastra@0.3.0
+```
+
+[安装、参数和 WAV 导出示例](https://github.com/duduk233/BGMHub/blob/main/integrations/README.md) · [选曲 Skill](https://github.com/duduk233/BGMHub/blob/main/skills/bgmhub-miliastra/SKILL.md)
 
 ## 离线示例
 

@@ -95,19 +95,37 @@ window.__ModuleLoader__.load({
       if(block.isError||block.error)return fallback('检索失败');
       let result;
       try{result=JSON.parse(text)}catch{return fallback('查看结果')}
-      const list=toolName==='bgmhub_segments'&&Array.isArray(result?.segments)?result.segments.map(p=>({
+      const stitched=toolName==='bgmhub_stitch'&&result?.format==='bgmhub-stitch-1';
+      const list=stitched?result.clips:toolName==='bgmhub_segments'&&Array.isArray(result?.segments)?result.segments.map(p=>({
         ...p,title:`${result.title} · 第 ${p.number} 段`,bgm_id:result.bgm_id,segments:[p]})):result?.candidates;
       if(!Array.isArray(list)||list.length>50||!list.every(c=>valid(c)&&Number.isSafeInteger(c.bgm_id)&&c.bgm_id>0&&
         typeof c.title==='string'&&Array.isArray(c.segments)))return fallback('查看结果');
       if(!list.length)return fallback('没有符合条件的片段');
+      if(stitched&&(!Array.isArray(result.joins)||result.joins.length!==list.length-1||
+         !list.every(c=>Number.isSafeInteger(c.timeline_start_ms)&&Number.isSafeInteger(c.timeline_end_ms))))return fallback('查看方案');
+      function save(){
+        const url=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:'application/json'}));
+        const link=document.createElement('a');link.href=url;link.download='timeline.bgmhub.json';link.click();
+        setTimeout(()=>URL.revokeObjectURL(url),1000);
+      }
+      function item(c,i){
+        const card=h(Card,{key:`${i}:${c.bgm_id}:${c.start_ms}:${c.end_ms}`,cue:c});
+        if(!stitched)return card;
+        const join=result.joins[i-1],delta=join?.delta_lu;
+        const note=i===0?'':Number.isFinite(delta)?` · 接缝 ${delta>0?'+':''}${delta} LU`:' · 响度待确认';
+        return h('div',{key:i},h('div',{style:{padding:'6px 4px',fontSize:13}},
+          `${clock(c.timeline_start_ms)} – ${clock(c.timeline_end_ms)}${note}`,join?.review?' · 建议复听':''),card);
+      }
       return h('div',{style:{display:'grid',gridTemplateColumns:'minmax(0,1fr)',gap:6}},
-        h('div',{style:{...line,justifyContent:'space-between'}},h('strong',null,`BGMHub · ${list.length} 段`),
+        h('div',{style:{...line,justifyContent:'space-between',flexWrap:'wrap'}},h('strong',null,stitched?
+          `拼接 · ${clock(result.duration_ms)} · ${result.crossfade_ms?result.crossfade_ms+' ms 淡化':'直接切换'}`:`BGMHub · ${list.length} 段`),
+          stitched&&h('button',{type:'button',onClick:save,style:flat},'保存剪辑方案'),
           inspect&&h('button',{type:'button',onClick:()=>inspect(),style:{...flat,color:'inherit'}},'详情')),
         h('div',{style:{display:'grid',gap:6,maxHeight:'min(540px,65vh)',overflowY:'auto'}},
-          ...list.map(c=>h(Card,{key:`${c.bgm_id}:${c.start_ms}:${c.end_ms}`,cue:c}))));
+          ...list.map(item)));
     }
     return {inject:['slots'],apply(ctx){
-      for(const key of ['bgmhub_search','bgmhub_segments']){
+      for(const key of ['bgmhub_search','bgmhub_segments','bgmhub_stitch']){
         ctx.slots.inject('tool.call.toolview',()=>ctx.slots.register({name:'tool.call.toolview',key},Row));
       }
       ctx.effect(()=>()=>current?.release(),'BGMHub audio cleanup');
