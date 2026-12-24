@@ -71,6 +71,14 @@ test('DSH skill registration and version come from the distributed package',asyn
   skill.apply({skills:{register:x=>{data=x}}});
   assert.equal(data.name,'bgmhub-miliastra');
   for(const t of tools)assert.ok(data.content.includes(t.name));
+  assert.match(data.description,/多阶段默认用 bgmhub_stitch/);
+  assert.match(data.content,/多个剧情阶段默认用 `bgmhub_stitch`/);
+  const {instructions}=await createService(example)('bgmhub_schema');
+  assert.match(instructions,/多个剧情阶段默认用 bgmhub_stitch/);
+  assert.match(tools.find(t=>t.name==='bgmhub_search').description,/默认用 bgmhub_stitch/);
+  const query=JSON.parse(data.content.match(/```json\s+([\s\S]*?)```/)[1]);
+  assert.deepEqual(query.phases.map(p=>p.ms),[15000,10000,15000,10000]);
+  assert.equal(query.phases[2].energy,'2');
   assert.equal(require('../package.json').version,readFileSync(require.resolve('../VERSION'),'utf8').trim());
 });
 
@@ -78,7 +86,7 @@ test('DSH cards: no autoplay, exact clip start, one active player, release at en
   const rows={},players=[];
   const react={
     createElement:(type,props,...children)=>typeof type==='function'?type(props):{type,props,children},
-    useRef:()=>({current:null}),useEffect:()=>{},useState:value=>[value,()=>{}]
+    useRef:value=>({current:value}),useEffect:()=>{},useState:value=>[value,()=>{}]
   };
   const noop=()=>{};
   class Audio {
@@ -127,4 +135,74 @@ test('DSH cards: no autoplay, exact clip start, one active player, release at en
   assert.equal(link.clicked,true);
   assert.deepEqual(JSON.parse(await saved.text()),JSON.parse(JSON.stringify(plan)));
   assert.equal(players.length,2);
+});
+
+test('DSH timeline: local selection, exact offsets and fade, seek, replay, release and rejected plans',async()=>{
+  const rows={},hooks=[],players=[],revoked=[],decoded=[];
+  let cursor,blob;
+  const noop=()=>{};
+  const react={
+    createElement:(type,props,...children)=>typeof type==='function'?type(props):{type,props,children},
+    useRef:value=>hooks[cursor++]??={current:value},useEffect:noop,
+    useState(value){const state=hooks[cursor++]??={value};return [state.value,v=>{state.value=v}]}
+  };
+  class Audio {
+    constructor(){players.push(this);this.paused=true}
+    async play(){this.paused=false;this.onplay()}
+    pause(){this.paused=true;this.onpause?.()}
+    removeAttribute(){this.src=null}
+    load(){}
+  }
+  class OfflineAudioContext {
+    async decodeAudioData(file){
+      decoded.push(file.name);
+      const samples=new Float32Array(file.short?1:48*6);
+      // Isolated sample markers in the overlap and at both source boundaries.
+      if(file.name==='101.wav'){samples[48]=.25;samples[144]=.25;samples[168]=.25}
+      else{samples[0]=.5;samples[24]=.5;samples[95]=.5}
+      return {sampleRate:48000,length:samples.length,numberOfChannels:1,getChannelData:()=>samples};
+    }
+  }
+  const load=({factory})=>factory(()=>react).apply({effect:noop,slots:{inject:(_,fn)=>fn(),register:({key},view)=>{rows[key]=view}}});
+  runInNewContext(readFileSync(require.resolve('../integrations/client.js'),'utf8'),{
+    Blob,URL:{createObjectURL:b=>{blob=b;return 'blob:mix'},revokeObjectURL:s=>revoked.push(s)},
+    window:{__ModuleLoader__:{load},OfflineAudioContext},Audio,setTimeout:noop,clearTimeout:noop,
+    requestAnimationFrame:noop,cancelAnimationFrame:noop
+  });
+  const plan={format:'bgmhub-stitch-1',duration_ms:4,crossfade_ms:1,joins:[{at_ms:2}],clips:[
+    {title:'A',segments:[],bgm_id:101,start_ms:1,end_ms:4,timeline_start_ms:0,timeline_end_ms:2},
+    {title:'B',segments:[],bgm_id:102,start_ms:0,end_ms:2,timeline_start_ms:2,timeline_end_ms:4}
+  ]};
+  function render(p=plan){
+    cursor=0;
+    const block={kind:'tool-result',content:[{type:'text',text:JSON.stringify(p)}]};
+    return rows.bgmhub_stitch({block,toolName:'bgmhub_stitch'});
+  }
+  function find(predicate){
+    const nodes=[];
+    function walk(n){if(n?.type&&predicate(n))nodes.push(n);n?.children?.forEach(walk)}
+    walk(render());return nodes[0];
+  }
+  const file=(id,short=false)=>({name:id+'.wav',short,arrayBuffer(){return this}});
+  const select=(...files)=>find(n=>n.props?.type==='file').props.onChange({target:{files}});
+  const click=label=>find(n=>n.type==='button'&&n.children[0]===label).props.onClick();
+  const alert=()=>find(n=>n.props?.role==='alert')?.children[0];
+  assert.equal(render({...plan,duration_ms:1000000}).type,'details');
+  assert.equal(render({...plan,joins:[{at_ms:1}]}).type,'details');
+  assert.equal(find(n=>n.props?.['aria-label']==='整段进度').props.max,4);
+  await select(file(101),file(101));assert.match(alert(),/多个文件/);
+  await select(file(102),file(999));assert.equal(decoded.length,0);
+  await select(file(101,true));assert.match(alert(),/长度不足/);assert.equal(blob,undefined);
+  await select(file(101));assert.equal(players.length,0);assert.ok(!decoded.includes('999.wav'));
+  const wav=new DataView(await blob.arrayBuffer());
+  assert.equal(wav.byteLength,44+4*48*4);assert.equal(wav.getUint32(24,true),48000);
+  const sample=frame=>wav.getInt16(44+frame*4,true);
+  assert.deepEqual([0,96,120,191].map(sample),[8192,8192,12288,16384]);
+  click('播放整段');const audio=players[0];assert.equal(audio.src,'blob:mix');
+  find(n=>n.type==='button'&&n.props.title==='B').props.onClick();assert.equal(audio.currentTime,.002);
+  click('暂停整段');assert.ok(audio.paused);
+  click('播放整段');audio.onended();click('重新播放整段');assert.equal(players[1].currentTime,0);
+  click('清除');assert.equal(players[1].src,null);assert.deepEqual(revoked,['blob:mix']);
+  const pending=select(file(101),file(102));click('取消');await pending;
+  assert.equal(find(n=>n.props?.download),undefined);
 });

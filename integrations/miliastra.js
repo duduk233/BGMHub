@@ -8,7 +8,10 @@ const site='https://bgmhub.pages.dev/';
 const catalog='catalog-7.3-v1.json';
 const mirror='https://4687ecd1.bgmhub.pages.dev/';
 const digest='63391ce6a40052be92d3bb3b3080d472e170e6365a091d55319e5ae82da01ba0';
-const instructions='按剧情查千星奇域配乐：先用 bgmhub_schema 确认标签。单曲连续选段用 bgmhub_search；跨曲剪辑用 bgmhub_stitch，把每阶段时长换为毫秒，按顺序列出演出时间、曲目 ID、原曲时间、接缝和链接。单曲拆段用 bgmhub_segments。AI 听感未经逐条人审，未知、待判、并列和大响度差要说明。拼接方案可保存为 JSON，用 bgmhub-miliastra render 结合用户授权的本地曲库导出 WAV。不要推断真机节点参数。';
+const routing='多个剧情阶段默认用 bgmhub_stitch，可跨曲选段，无需用户说“拼接”。“找歌”“一条配乐”不要求同一首连续播放。单阶段、指定预设或明确要求同曲连续时用 bgmhub_search。';
+const instructions='先用 bgmhub_schema 确认标签。'+routing+
+  '例如危机→支援→战斗→安宁，切点 15/25/40 秒，50 秒结束，调用一次 bgmhub_stitch，阶段时长依次 15000、10000、15000、10000 毫秒。不要用场景 21 替代。'+
+  '列出演出时间、曲目 ID、原曲时间、接缝和链接。单曲拆段用 bgmhub_segments。AI 听感未经逐条人审，未知、待判、并列和大响度差要说明。用授权本地原曲在 DSH 拼接卡片试听或用 render 导出。不要推断真机节点参数。';
 const words={type:'array',items:{type:'string'},maxItems:56};
 const phase={type:'object',required:['ms'],additionalProperties:false,properties:{
   ms:{type:'integer',minimum:1,maximum:3600000},must:words,prefer:words,exclude:words,
@@ -18,10 +21,10 @@ function tool(name,description,properties={},required=[]){
   return {name,description,inputSchema:{type:'object',properties,required,additionalProperties:false}};
 }
 const tools=[
-  tool('bgmhub_schema','列出千星奇域 7.3 的标签、限用条件和 21 个预设场景，选曲前先查。'),
+  tool('bgmhub_schema','列出千星奇域 7.3 的标签、限用条件和 21 个预设场景，选曲前先查。'+routing),
   tool('bgmhub_segments','按曲目 ID 查看全曲各段原曲时间、标签、AI 听感和定位链接。',{
     bgm_id:{type:'integer',minimum:1,description:'曲目数字 ID'}},['bgm_id']),
-  tool('bgmhub_search','千星奇域按情绪变化找连续配乐片段。传 phases 或 scene。偏好参与排序，必须覆盖至少 80%，排除任一阳性即剔除。',{
+  tool('bgmhub_search','仅检索单曲连续区间。'+routing+'传 phases 或 scene。必须覆盖至少 80%，排除任一阳性即剔除。',{
     phases:{type:'array',items:phase,minItems:1,maxItems:6,description:'1–6 个阶段，例如 [{"ms":10000,"prefer":["紧张"]},{"ms":8000,"prefer":["平静"],"energy":"0"}]；must/exclude 仅用于硬条件。'},
     scene:{type:'integer',minimum:1,maximum:21,description:'预设编号 1–21，与 phases 互斥'},
     query:{type:'string',maxLength:120,description:'限定曲名、ID 或专辑；剧情用 phases 表达'},
@@ -29,7 +32,7 @@ const tools=[
     shape:{type:'string',enum:['rise','fall','soft','steady'],description:'首尾响度：rise、fall、soft 或 steady'},
     limit:{type:'integer',minimum:1,maximum:5,description:'返回 1–5 条，默认 3 条'}
   }),
-  tool('bgmhub_stitch','按剧情分段拼接千星奇域 BGM，返回可导出的剪辑时间线、共同音色和响度建议。保留各阶段入点与总时长。',{
+  tool('bgmhub_stitch','千星奇域多阶段找歌首选。无需同曲贯穿，按时间顺序一次传入所有阶段，返回完整拼接音乐卡片所需的时间线、共同音色和响度建议。明确要求同曲连续才改用 bgmhub_search。',{
     phases:{type:'array',minItems:2,maxItems:6,items:{...phase,properties:{...phase.properties,
       bgm_id:{type:'integer',minimum:1},at_ms:{type:'integer',minimum:0}
     }},description:'2–6 段，例 [{"ms":10000,"prefer":["紧张"]},{"ms":8000,"prefer":["平静"]}]。可加 must、exclude、energy、bgm_id 或固定 bgm_id + at_ms。'},

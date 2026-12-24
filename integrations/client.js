@@ -1,4 +1,4 @@
-/* DSH Web: an atomic tool view. No media request until the user presses play. */
+/* DSH Web: an atomic tool view. The timeline mixes only files picked on this card. */
 'use strict';
 window.__ModuleLoader__.load({
   id:'dsh-plugin-bgmhub-miliastra',
@@ -11,13 +11,13 @@ window.__ModuleLoader__.load({
       (ms%1000?'.'+String(ms%1000).padStart(3,'0').replace(/0+$/,''):'');
     const valid=p=>p&&[p.start_ms,p.end_ms].every(Number.isSafeInteger)&&p.start_ms>=0&&p.end_ms>p.start_ms;
     let current=null;
-    function Card({cue}){
-      const {bgm_id:id,title,start_ms:a,end_ms:b,segments}=cue;
+    function usePlayer(a,b,src){
       const [playing,setPlaying]=React.useState(false),[error,setError]=React.useState(false);
       const [position,setPosition]=React.useState(a);
       const ref=React.useRef(null);
       React.useEffect(()=>()=>{ref.current?.release()},[]);
       function open(){
+        if(!src)return null;
         if(ref.current)return ref.current;
         current?.release();
         const audio=new Audio();
@@ -51,7 +51,7 @@ window.__ModuleLoader__.load({
         audio.onpause=()=>{stopTimer();setPlaying(false)};
         audio.onplay=()=>{setPlaying(true);stopTimer();tick();arm()};
         audio.ontimeupdate=update;audio.onended=finish;audio.onerror=fail;
-        audio.preload='none';audio.src=`https://oss.070077.xyz/bgm/${id}.mp3`;
+        audio.preload='none';audio.src=src;
         player.start=ms=>{
           setError(false);setPosition(ms);audio.currentTime=ms/1000;
           audio.play().catch(e=>{if(e.name!=='AbortError')fail()});arm();
@@ -60,15 +60,32 @@ window.__ModuleLoader__.load({
       }
       function toggle(){
         const player=open();
+        if(!player)return;
         if(!player.audio.paused)player.audio.pause();else player.start(position>=b?a:position);
       }
       function seek(ms){
+        if(ms>=b){ref.current?.release();setPosition(b);return}
         setPosition(ms);
         if(ref.current){ref.current.audio.currentTime=ms/1000;ref.current.arm()}
       }
+      const reset=()=>{ref.current?.release();setPosition(a);setError(false)};
+      return {position,playing,error,open,toggle,seek,reset};
+    }
+    function progress(title,a,b,{position,seek}){
+      const elapsed=clock(position>=b?b-a:Math.floor((position-a)/1000)*1000),duration=clock(b-a);
+      return h('div',{style:{...line,marginTop:6}},
+        h('input',{type:'range',min:0,max:b-a,step:1,value:position-a,'aria-label':title+'进度',
+          'aria-valuetext':`${elapsed} / ${duration}`,onChange:e=>seek(a+Number(e.target.value)),
+          onKeyDown:e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){
+            e.preventDefault();seek(Math.min(b,Math.max(a,position+(e.key==='ArrowLeft'?-1000:1000))));
+          }},style:{accentColor:blue,minWidth:0,flex:1,cursor:'pointer',height:28}}),
+        h('span',{style:{fontVariantNumeric:'tabular-nums',whiteSpace:'nowrap'}},`${elapsed} / ${duration}`));
+    }
+    function Card({cue}){
+      const {bgm_id:id,title,start_ms:a,end_ms:b,segments}=cue;
+      const player=usePlayer(a,b,`https://oss.070077.xyz/bgm/${id}.mp3`);
+      const {position,playing,error,toggle,open}=player;
       const label=(error?'重试 ':playing?'暂停 ':position>=b?'重新播放 ':'试听 ')+title;
-      const elapsed=clock(position>=b?b-a:Math.floor((position-a)/1000)*1000);
-      const duration=clock(b-a);
       const url=`https://bgmhub.pages.dev/#clip=${id},${a},${b}`;
       const inside=segments.filter(p=>valid(p)&&p.start_ms<b&&p.end_ms>a);
       return h('section',{style:{borderRadius:18,background:'#f1f6ff',padding:'13px 16px',color:'#192e4b',fontSize:13,lineHeight:1.5}},
@@ -78,19 +95,129 @@ window.__ModuleLoader__.load({
             h('strong',{style:{fontSize:15}},title),
             h('div',{style:{color:'#475970'}},`${id} · ${clock(a)} – ${clock(b)}`,cue.uncertain?' · 待确认':'')),
           h('a',{href:url,target:'_blank',rel:'noreferrer',style:{color:blue,flexShrink:0}},'原曲 ↗')),
-        h('div',{style:{...line,marginTop:8}},
-          h('input',{type:'range',min:0,max:b-a,step:1,value:position-a,'aria-label':title+' 选段进度',
-            'aria-valuetext':`${elapsed} / ${duration}`,onChange:e=>seek(a+Number(e.target.value)),
-            onKeyDown:e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){
-              e.preventDefault();seek(Math.min(b,Math.max(a,position+(e.key==='ArrowLeft'?-1000:1000))));
-            }},style:{accentColor:blue,minWidth:0,flex:1,cursor:'pointer',height:28}}),
-          h('span',{style:{fontVariantNumeric:'tabular-nums',whiteSpace:'nowrap'}},`${elapsed} / ${duration}`)),
+        progress(title+' 选段',a,b,player),
         error&&h('div',{role:'alert'},'试听失败，请重试或打开原曲。'),
         inside.length>0&&h('details',{style:{marginTop:5}},
           h('summary',{style:{cursor:'pointer',color:blue}},`AI 听感 · ${inside.length} 段`),
           ...inside.map((p,i)=>h('div',{key:i,style:{...line,marginTop:6,alignItems:'baseline'}},
             h('button',{type:'button',style:{...flat,flexShrink:0},onClick:()=>open().start(Math.max(a,p.start_ms))},'▶ '+clock(Math.max(a,p.start_ms))),
             h('span',null,typeof p.ai_note==='string'?p.ai_note:'暂无描述')))));
+    }
+    // Keep the executable timeline bounded even when reopening edited conversation data.
+    function validTimeline({clips,joins,duration_ms:total,crossfade_ms:fade}){
+      if(clips.length<2||clips.length>6||!Array.isArray(joins)||joins.length!==clips.length-1||
+        !Number.isSafeInteger(total)||total<1||total>600000||!Number.isSafeInteger(fade)||fade<0||fade>5000)return false;
+      let cursor=0;
+      for(const [i,c] of clips.entries()){
+        const {timeline_start_ms:a,timeline_end_ms:b}=c;
+        if(a!==cursor||!Number.isSafeInteger(b)||b<=a||b>total||b-a<fade||c.end_ms>3600000||
+          c.end_ms-c.start_ms!==b-a+(i<clips.length-1?fade:0)||(i&&joins[i-1]?.at_ms!==a))return false;
+        cursor=b;
+      }
+      return cursor===total;
+    }
+    // Decode one source at a time. Only the requested intervals survive in the WAV.
+    // Offsets are integral frames at 48 kHz. Both sides of a join write to the same frames.
+    async function mixFiles({clips,duration_ms:total,crossfade_ms:fade},files,active,report){
+      if(!window.OfflineAudioContext)throw Error('当前环境无法解码音频，请用本地 render 导出。');
+      const decoder=new window.OfflineAudioContext(2,1,48000);
+      const bytes=total*48*4,buffer=new ArrayBuffer(44+bytes),wav=new DataView(buffer);
+      const tag=(offset,text)=>{for(let i=0;i<text.length;i++)wav.setUint8(offset+i,text.charCodeAt(i))};
+      tag(0,'RIFF');wav.setUint32(4,36+bytes,true);tag(8,'WAVEfmt ');wav.setUint32(16,16,true);
+      wav.setUint16(20,1,true);wav.setUint16(22,2,true);wav.setUint32(24,48000,true);
+      wav.setUint32(28,192000,true);wav.setUint16(32,4,true);wav.setUint16(34,16,true);
+      tag(36,'data');wav.setUint32(40,bytes,true);
+      let count=0;
+      for(const [id,file] of files){
+        if(!active())return;
+        report(`正在拼接 ${++count}/${files.size} · ${id}`);
+        if(file.size>128*1024*1024)throw Error(`${id} 超过 128 MiB，请用本地 render 导出。`);
+        let audio;
+        try{audio=await decoder.decodeAudioData(await file.arrayBuffer())}
+        catch{throw Error(`${id} 无法解码，请换用 WAV、MP3 或 FLAC。`)}
+        if(!active())return;
+        if(audio.numberOfChannels>2||audio.sampleRate!==48000)throw Error(`${id} 请使用单声道或立体声原曲。`);
+        for(const [i,c] of clips.entries()){
+          if(c.bgm_id!==id)continue;
+          if(audio.length<c.end_ms*48)throw Error(`${id} 长度不足，需要到 ${clock(c.end_ms)}。`);
+          const start=c.start_ms*48,length=(c.end_ms-c.start_ms)*48,offset=c.timeline_start_ms*48;
+          const body=(c.timeline_end_ms-c.timeline_start_ms)*48,overlap=fade*48;
+          for(let ch=0;ch<2;ch++){
+            const input=audio.getChannelData(Math.min(ch,audio.numberOfChannels-1));
+            for(let j=0,at=44+4*offset+2*ch;j<length;j++,at+=4){
+              const gain=i&&j<overlap?j/overlap:j>=body?(length-j)/overlap:1;
+              const sample=wav.getInt16(at,true)+Math.round(input[start+j]*32768*gain);
+              wav.setInt16(at,Math.max(-32768,Math.min(32767,sample)),true);
+            }
+          }
+        }
+      }
+      return new Blob([buffer],{type:'audio/wav'});
+    }
+    function Timeline({plan}){
+      const {clips,duration_ms:total}=plan;
+      const input=React.useRef(null),job=React.useRef(null),url=React.useRef(null);
+      const files=React.useRef(new Map());
+      const [src,setSrc]=React.useState(''),[status,setStatus]=React.useState(''),[error,setError]=React.useState('');
+      const player=usePlayer(0,total,src);
+      const ids=[...new Set(clips.map(c=>c.bgm_id))];
+      function dispose(){
+        job.current=null;
+        if(url.current)URL.revokeObjectURL(url.current);
+        url.current=null;
+      }
+      React.useEffect(()=>()=>{dispose();files.current.clear()},[]);
+      function clear(){
+        player.reset();dispose();files.current.clear();setSrc('');setError('');setStatus('');
+      }
+      async function select(e){
+        const picked=Array.from(e.target.files||[]);e.target.value='';
+        if(!picked.length)return;
+        const additions=new Map();
+        for(const file of picked){
+          const id=Number(/^([1-9]\d*)\.(?:wav|mp3|flac)$/i.exec(file.name)?.[1]);
+          if(!ids.includes(id))continue;
+          if(additions.has(id)){setError(`${id} 有多个文件，请只选一份。`);return}
+          additions.set(id,file);
+        }
+        if(!additions.size){setError(`请按曲目 ID 命名，例如 ${ids[0]}.wav。`);return}
+        if(src)clear();
+        setError('');
+        for(const [id,file] of additions)files.current.set(id,file);
+        const missing=ids.filter(id=>!files.current.has(id));
+        if(missing.length){setStatus('还需选择：'+missing.join('、'));return}
+        const token=job.current={},active=()=>job.current===token;
+        try{
+          const blob=await mixFiles(plan,files.current,active,setStatus);
+          if(!active())return;
+          url.current=URL.createObjectURL(blob);setSrc(url.current);files.current.clear();setStatus('');
+        }catch(err){if(active()){setError(err.message);setStatus('')}}
+        finally{if(active())job.current=null}
+      }
+      const index=clips.findIndex(c=>player.position<c.timeline_end_ms),n=index<0?clips.length-1:index;
+      const action=player.playing?'暂停整段':player.position===total?'重新播放整段':'播放整段';
+      const pick=()=>input.current?.click();
+      const main={...flat,background:blue,color:'white',borderRadius:24,padding:'10px 16px',fontWeight:600};
+      return h('section',{'aria-label':'拼接音乐卡片',style:{background:'#e3eeff',color:'#192e4b',borderRadius:20,padding:14,fontSize:13}},
+        h('div',{style:{...line,flexWrap:'wrap'}},
+          h('strong',{style:{fontSize:16,flex:'1 1 145px',overflowWrap:'anywhere'}},`${n+1}/${clips.length} · ${clips[n].title}`),
+          h('input',{type:'file',ref:input,hidden:true,multiple:true,accept:'.wav,.mp3,.flac',onChange:select,'aria-label':'选择本地原曲'}),
+          src?h('button',{type:'button',style:main,onClick:player.toggle},action):
+            h('button',{type:'button',style:main,onClick:pick,disabled:!!job.current},job.current?'拼接中…':files.current.size?'补选原曲':'选择原曲')),
+        h('div',{style:{display:'flex',marginTop:12,gap:2}},...clips.map((c,i)=>h('div',{key:i,
+          style:{height:7,borderRadius:4,flex:c.timeline_end_ms-c.timeline_start_ms,background:i===n?blue:'#adc9f4'}}))),
+        progress('整段',0,total,player),
+        h('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,115px),1fr))',gap:5}},
+          ...clips.map((c,i)=>h('button',{type:'button',key:i,'aria-current':i===n?'step':undefined,
+            onClick:()=>player.seek(c.timeline_start_ms),title:c.title,
+            style:{...flat,fontSize:12,background:i===n?'#fff':'transparent',borderRadius:10,padding:8,textAlign:'left',overflowWrap:'anywhere'}},
+            h('strong',null,clock(c.timeline_start_ms)),` · ${c.bgm_id}`,h('div',null,c.title)))),
+        h('div',{style:{...line,flexWrap:'wrap',marginTop:9}},
+          src?h('a',{href:src,download:'BGMHub-mix.wav',style:flat},'下载 WAV'):
+            h('span',{role:'status',style:{flex:'1 1 155px'}},status||`可多选授权原曲，如 ${ids[0]}.wav。仅在本机拼接。`),
+          src&&h('button',{type:'button',style:flat,onClick:pick},'重新选择'),
+          (src||files.current.size>0)&&h('button',{type:'button',style:flat,onClick:clear},job.current?'取消':'清除')),
+        (error||player.error)&&h('div',{role:'alert',style:{color:'#962526'}},error||'播放失败，请重试或下载 WAV。'));
     }
     function Row({block,toolName,inspect}){
       const text=block.content?.filter(x=>x.type==='text').map(x=>x.text).join('\n')??'';
@@ -106,8 +233,7 @@ window.__ModuleLoader__.load({
       if(!Array.isArray(list)||list.length>50||!list.every(c=>valid(c)&&Number.isSafeInteger(c.bgm_id)&&c.bgm_id>0&&
         typeof c.title==='string'&&Array.isArray(c.segments)))return fallback('查看结果');
       if(!list.length)return fallback('没有符合条件的片段');
-      if(stitched&&(!Array.isArray(result.joins)||result.joins.length!==list.length-1||
-         !list.every(c=>Number.isSafeInteger(c.timeline_start_ms)&&Number.isSafeInteger(c.timeline_end_ms))))return fallback('查看方案');
+      if(stitched&&!validTimeline(result))return fallback('查看方案');
       function save(){
         const url=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:'application/json'}));
         const link=document.createElement('a');link.href=url;link.download='timeline.bgmhub.json';link.click();
@@ -126,6 +252,7 @@ window.__ModuleLoader__.load({
           `拼接 · ${clock(result.duration_ms)} · ${result.crossfade_ms?result.crossfade_ms+' ms 淡化':'直接切换'}`:`BGMHub · ${list.length} 段`),
           stitched&&h('button',{type:'button',onClick:save,style:flat},'保存剪辑方案'),
           inspect&&h('button',{type:'button',onClick:()=>inspect(),style:{...flat,color:'inherit'}},'详情')),
+        stitched&&h(Timeline,{key:JSON.stringify(list.map(c=>[c.bgm_id,c.start_ms,c.end_ms,c.timeline_end_ms])),plan:result}),
         h('div',{style:{display:'grid',gap:6,maxHeight:'min(540px,65vh)',overflowY:'auto'}},
           ...list.map(item)));
     }

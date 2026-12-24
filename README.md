@@ -12,13 +12,13 @@
 
 ### 用自然语言选曲
 
-在 DeepSeek Harness 或 OpenCode 里说：「前 10 秒紧张，然后换一首平静的 8 秒，交叉淡化 0.6 秒，保存拼接方案。」宿主把剧情转成检索条件，插件返回 18 秒时间线、原曲位置和接缝建议。DSH Web 可以逐段试听、保存方案。配合已获授权的本地音源和 FFmpeg，可导出 WAV。
+在 DeepSeek Harness 或 OpenCode 里说：「前 10 秒紧张，后 8 秒平静，交叉淡化 0.6 秒。」多阶段剧情默认允许跨曲；需要一首贯穿时请说明。插件返回 18 秒时间线、原曲位置和接缝建议。DSH 拼接卡片可逐段试听、保存方案；选择已获授权的本地原曲后，还可播放整段、跳到切点和下载 WAV。
 
 安装 [dsh-plugin-bgmhub-miliastra](https://www.npmjs.com/package/dsh-plugin-bgmhub-miliastra)（Node.js 22+），按宿主任选一行：
 
 ```sh
-dsh plugin --profile web add dsh-plugin-bgmhub-miliastra
-opencode mcp add bgmhub -- npx -y dsh-plugin-bgmhub-miliastra@1.0.0
+dsh plugin --profile web add dsh-plugin-bgmhub-miliastra@1.1.0
+opencode mcp add bgmhub -- npx -y dsh-plugin-bgmhub-miliastra@1.1.0
 ```
 
 [安装、参数和 WAV 导出示例](https://github.com/duduk233/BGMHub/blob/main/integrations/README.md) · [选曲 Skill](https://github.com/duduk233/BGMHub/blob/main/skills/bgmhub-miliastra/SKILL.md)
