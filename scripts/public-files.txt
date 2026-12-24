@@ -3,6 +3,7 @@
 .github/ISSUE_TEMPLATE/bug_report.md
 .github/pull_request_template.md
 .github/workflows/ci.yml
+.github/workflows/publish.yml
 .gitignore
 CHANGELOG.md
 CONTRIBUTING.md
@@ -17,6 +18,7 @@ core/tags.json
 docs/architecture.md
 docs/distribution.md
 docs/preview.png
+docs/stitch-card.png
 docs/usage.md
 examples/library.json
 examples/query.json

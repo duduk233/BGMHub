@@ -1,36 +1,36 @@
 # 千星奇域配乐 · DSH 和 OpenCode
 
-[直接打开网页](https://bgmhub.pages.dev/#scene=21) · [npm](https://www.npmjs.com/package/dsh-plugin-bgmhub-miliastra) · [下载 v1.1.0](https://github.com/duduk233/BGMHub/releases/tag/v1.1.0) · [选曲 Skill](../skills/bgmhub-miliastra/SKILL.md)
+[直接打开网页](https://bgm.070077.xyz/#scene=21) · [npm](https://www.npmjs.com/package/dsh-plugin-bgmhub-miliastra) · [下载 v1.1.1](https://github.com/duduk233/BGMHub/releases/tag/v1.1.1) · [选曲 Skill](../skills/bgmhub-miliastra/SKILL.md)
 
 需要 Node.js 22+。按宿主选择一种安装方式。宿主负责理解自然语言，BGMHub 在本地检索同一份千星奇域 7.3 索引，无需额外的模型密钥。
 
 ## DeepSeek Harness
 
-**桌面版**：在插件安装框粘贴 `dsh-plugin-bgmhub-miliastra@1.1.0`。如果提示 `declares no dsh.bundle` 或找不到版本，安装源可能还缓存着 npm 发布期间的占位包 `0.0.0-stage`。在同一个安装框改用以下 npm 官方安装包地址，无需更改全局安装源：
+**桌面版**：在插件安装框粘贴 `dsh-plugin-bgmhub-miliastra@1.1.1`。推荐指定版本，避免 pnpm 选到旧版。如果提示 `declares no dsh.bundle` 或找不到版本，在同一个安装框改用以下 npm 官方安装包地址，无需更改全局安装源：
 
 ```text
-https://registry.npmjs.org/dsh-plugin-bgmhub-miliastra/-/dsh-plugin-bgmhub-miliastra-1.1.0.tgz
+https://registry.npmjs.org/dsh-plugin-bgmhub-miliastra/-/dsh-plugin-bgmhub-miliastra-1.1.1.tgz
 ```
 
 **Web 版**：
 
 ```sh
-dsh plugin --profile web add dsh-plugin-bgmhub-miliastra@1.1.0
+dsh plugin --profile web add dsh-plugin-bgmhub-miliastra@1.1.1
 dsh web
 ```
 
-也可下载 [插件 TGZ](https://github.com/duduk233/BGMHub/releases/download/v1.1.0/dsh-plugin-bgmhub-miliastra-1.1.0.tgz)，将上面的包名替换为 `./dsh-plugin-bgmhub-miliastra-1.1.0.tgz`。插件注册四个工具和 `bgmhub-miliastra` Skill。试着说：「千星奇域找歌，前 10 秒紧张，后 8 秒平静。」在卡片点 ▶ 逐段试听，可拖动进度、切换候选或展开 AI 听感。点「原曲」在网页定位。不支持卡片的宿主仍能使用文字结果和链接。
+也可下载 [插件 TGZ](https://github.com/duduk233/BGMHub/releases/download/v1.1.1/dsh-plugin-bgmhub-miliastra-1.1.1.tgz)，将上面的包名替换为 `./dsh-plugin-bgmhub-miliastra-1.1.1.tgz`。插件注册四个工具和 `bgmhub-miliastra` Skill。试着说：「千星奇域找歌，前 10 秒紧张，后 8 秒平静。」在卡片点 ▶ 逐段试听，可拖动进度、切换候选或展开 AI 听感。点「原曲」在网页定位。不支持卡片的宿主仍能使用文字结果和链接。
 
 ## OpenCode V2 与其他 MCP 客户端
 
 在使用配乐工具的项目内执行：
 
 ```sh
-opencode mcp add bgmhub -- npx -y dsh-plugin-bgmhub-miliastra@1.1.0
+opencode mcp add bgmhub -- npx -y dsh-plugin-bgmhub-miliastra@1.1.1
 opencode mcp list
 ```
 
-如需所有项目可用，在 `--` 前加 `--global`。也可以解压 [源码 ZIP](https://github.com/duduk233/BGMHub/releases/download/v1.1.0/BGMHub-1.1.0.zip)，将以下内容合并到项目 `opencode.jsonc`。替换为绝对路径，例如 `D:/Tools/BGMHub/integrations/mcp.js`。
+如需所有项目可用，在 `--` 前加 `--global`。也可以解压 [源码 ZIP](https://github.com/duduk233/BGMHub/releases/download/v1.1.1/BGMHub-1.1.1.zip)，将以下内容合并到项目 `opencode.jsonc`。替换为绝对路径，例如 `D:/Tools/BGMHub/integrations/mcp.js`。
 
 ```json
 {
@@ -86,13 +86,13 @@ BGMHub 提供工具，资源列表为空是正常的。其他客户端选本地 
 ```
 
 ```sh
-npx -y dsh-plugin-bgmhub-miliastra@1.1.0 plan query.json timeline.bgmhub.json
-npx -y dsh-plugin-bgmhub-miliastra@1.1.0 render timeline.bgmhub.json "./audio" output.wav
+npx -y dsh-plugin-bgmhub-miliastra@1.1.1 plan query.json timeline.bgmhub.json
+npx -y dsh-plugin-bgmhub-miliastra@1.1.1 render timeline.bgmhub.json "./audio" output.wav
 ```
 
 第一首取 10.6 秒，第二首在成片第 10 秒进入，两首重叠 0.6 秒，总长 18 秒。卡片和命令行使用相同的切点与线性淡化规则，解码器和量化方式可能使采样值略有不同。
 
-只想检查安装时，运行 `npx -y dsh-plugin-bgmhub-miliastra@1.1.0 --version`。不带参数时程序会作为 MCP 服务等待标准输入。源码仓库也提供可直接传给 `plan` 的 [示例请求](../examples/stitch.json)。
+只想检查安装时，运行 `npx -y dsh-plugin-bgmhub-miliastra@1.1.1 --version`。不带参数时程序会作为 MCP 服务等待标准输入。源码仓库也提供可直接传给 `plan` 的 [示例请求](../examples/stitch.json)。
 
 - 支持 2–6 段，总长最多 10 分钟。默认相邻换曲、直接切换。`tracks:"any"` 允许同曲剪接。每段可固定 `bgm_id`，再用 `at_ms` 固定原曲起点。`crossfade_ms` 最大 5000，且不能长于任一段。淡出尾音同时检查相邻两段的排除项。
 - 每阶段每曲保留一个候选，指定曲目时最多三个。优先减少必须项待判的段数，然后综合阶段匹配、共同音色和响度差选择组合。建议复听节拍、和声和响度，音量建议不自动应用。

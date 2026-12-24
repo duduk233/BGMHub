@@ -23,7 +23,7 @@ def public_sources():
                 or '..' in rel.parts or rel.as_posix() != name or path.resolve() != path
                 or not path.is_file()):
             raise ValueError(f'Invalid release path: {name}')
-        if name == 'docs/preview.png':
+        if name in ('docs/preview.png', 'docs/stitch-card.png'):
             image = path.read_bytes()
             if not image.startswith(b'\x89PNG\r\n\x1a\n') or len(image) > 1024 * 1024:
                 raise ValueError('Expected a PNG preview under 1 MiB')

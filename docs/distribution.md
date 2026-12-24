@@ -26,7 +26,12 @@ python -X utf8 scripts/check_package.py
 
 发布前核对 `VERSION`、更新记录和 Git 标签。检查文件内容、示例截图和第三方权利。确认两次独立构建校验值一致后，将 ZIP、插件 TGZ、校验文件和从 ZIP 中提取的 `examples/demo.html`（命名为 `BGMHub-demo.html`）一同附到 Release。清单只能控制文件路径，无法替代内容审查。
 
-`check_package.py` 将 npm 打包结果与源文件逐字节比对，并在临时目录检查版本号和 MCP 工具发现。使用审核过的 TGZ 执行 `npm publish 路径.tgz --access public --ignore-scripts`。发布后核对注册表的 `dist.integrity`、`latest` 和 GitHub Release 的 SHA-256；登录与发布授权分别处理，凭据留在仓库之外。
+### 发布到 npm
+
+1. npm Trusted Publisher 指向 `duduk233/BGMHub` 的 `publish.yml`，允许 `npm publish`，环境名留空。无需在仓库保存 npm 令牌，也无需单独授权 `npm dist-tag`。
+2. 等待 `main` 目标提交的跨平台 CI 通过。创建 `v主版本.次版本.补丁版本` 的 GitHub Release 草稿，核对目标提交并上传上述资产。发布正式 Release 后，[发布工作流](../.github/workflows/publish.yml)自动运行。普通提交、单独推标签、草稿和预发布不会发布 npm 包。
+3. 只读任务检查提交是否属于 `main`、标签与版本是否一致，重跑测试。若附有 TGZ，`check_package.py --artifact 路径.tgz` 会按清单逐文件比对标签源码、验证插件入口并启动包内的 MCP；没有 TGZ 时从标签构建。只有发布任务有 OIDC 权限。它核对 SHA-256 后上传同一份 TGZ，生成 npm 来源证明。
+4. 在 [Actions](https://github.com/duduk233/BGMHub/actions/workflows/publish.yml) 查看结果。npm 可能还需要几分钟处理。核对 `latest`、`dist.integrity`、`dist.attestations` 和 GitHub Release 的 TGZ 摘要。若授权配置有误，修正后重跑失败任务；若版本已存在，先核验已发布内容，不能覆盖旧版本。
 
 ### 验证桌面版插件发现
 

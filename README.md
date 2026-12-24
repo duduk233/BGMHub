@@ -2,26 +2,47 @@
 
 [![CI](https://github.com/duduk233/BGMHub/actions/workflows/ci.yml/badge.svg)](https://github.com/duduk233/BGMHub/actions/workflows/ci.yml) [![npm](https://img.shields.io/npm/v/dsh-plugin-bgmhub-miliastra)](https://www.npmjs.com/package/dsh-plugin-bgmhub-miliastra) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/duduk233/BGMHub/blob/main/LICENSE)
 
-**从千星奇域 7.3 的 207 首配乐、2,473 个标注段里，按剧情和时长选曲、跨曲拼接。**
+**在网页上按情绪找片段，或把剧情时间表发给 AI 助手，让它从千星奇域 7.3 的 207 首配乐、2,473 个标注段中跨曲选段。**
 
-[打开选曲网站](https://bgmhub.pages.dev/) · [DSH 音乐卡片与 OpenCode 接入](integrations/README.md) · [下载发行版](https://github.com/duduk233/BGMHub/releases/latest) · [导入自己的曲库](docs/usage.md) · [标注方法](playbook/README.md) · [MIT](LICENSE)
+[在线选曲](https://bgm.070077.xyz/) · [接入 AI 助手](https://github.com/duduk233/BGMHub/blob/main/integrations/README.md) · [下载发行版](https://github.com/duduk233/BGMHub/releases/latest) · [导入自己的曲库](docs/usage.md) · [标注方法](playbook/README.md)
 
-打开[「援军抵达」](https://bgmhub.pages.dev/#scene=21)，点《厄难之年》的 **全曲 10 段**。蓝色标出第 6–10 段，情绪依次是激昂 → 温柔 → 怀念 → 平静。第 6 段从 1:00 开始，这次只取 **1:05.2–1:55.2**，正好 50 秒。点时间试听各段，点标签查看 AI 听感。书签保存选段的起止时间。
+## 在 AI 助手里跨曲拼接
 
-播放器从 **0:00** 计时，进度条只覆盖选段。曲名下方保留原曲起止，波形上的竖线指示当前原曲位置。听感由 AI 生成，剪辑前请复听。
+在 **DeepSeek Harness（DSH）**、**OpenCode** 或其他支持 MCP 的应用里，直接描述演出：
 
-### 用自然语言选曲
+> 千星奇域找歌。前 15 秒危机逼近，15–25 秒支援到达，25–40 秒激烈战斗，40–50 秒归于安宁，充满希望。
 
-在 DeepSeek Harness 或 OpenCode 里说：「前 10 秒紧张，后 8 秒平静，交叉淡化 0.6 秒。」多阶段剧情默认允许跨曲；需要一首贯穿时请说明。插件返回 18 秒时间线、原曲位置和接缝建议。DSH 拼接卡片可逐段试听、保存方案；选择已获授权的本地原曲后，还可播放整段、跳到切点和下载 WAV。
+助手把剧情拆成四段，BGMHub 按情绪、共同音色和接缝响度差组合片段。多阶段默认允许跨曲；需要同一首贯穿时直接说明。下面是用[这组条件](https://github.com/duduk233/BGMHub/blob/main/skills/bgmhub-miliastra/SKILL.md#多阶段示例)得到的一条 **50 秒时间线**：
 
-安装 [dsh-plugin-bgmhub-miliastra](https://www.npmjs.com/package/dsh-plugin-bgmhub-miliastra)（Node.js 22+），按宿主任选一行：
+![DSH 拼接音乐卡片：四首曲目按 0、15、25、40 秒入场，可跳转、播放和下载 WAV](https://raw.githubusercontent.com/duduk233/BGMHub/main/docs/stitch-card.png)
+
+| 演出时间 | 剧情 | 原曲与截取范围（点击定位） |
+|---|---|---|
+| 0–15 秒 | 危机逼近 | [莫夜却非独行 · 0:00–0:15.8](https://bgm.070077.xyz/#clip=10063,0,15800) |
+| 15–25 秒 | 支援到达 | [花与剑的轮舞 · 1:46.5–1:57.3](https://bgm.070077.xyz/#clip=10106,106500,117300) |
+| 25–40 秒 | 激烈战斗 | [星灭光离 · 1:47.6–2:03.4](https://bgm.070077.xyz/#clip=10009,107600,123400) |
+| 40–50 秒 | 归于安宁 | [黄金城的祷颂 · 1:46.75–1:56.75](https://bgm.070077.xyz/#clip=10181,106750,116750) |
+
+示例在每个切点交叉淡化 **0.8 秒**，前一首多取 0.8 秒尾音，下一首按时进入。结尾用平静、治愈、温柔、开阔近似表达「希望」，请复听确认。
+
+**DSH** 在对话里显示音乐卡片，可逐段试听、保存剪辑方案。选择已授权的本地原曲后，能连听整段、跳到切点并下载 WAV。**MCP** 返回同一份时间线和原曲链接，可用本地 CLI 与 FFmpeg 导出。自然语言由宿主模型理解，无需额外的模型密钥。
+
+### 安装插件
+
+DSH 桌面版在插件安装框输入 `dsh-plugin-bgmhub-miliastra@1.1.1`。DSH Web 或 OpenCode 用户安装 Node.js 22+，按应用选一条命令：
 
 ```sh
-dsh plugin --profile web add dsh-plugin-bgmhub-miliastra@1.1.0
-opencode mcp add bgmhub -- npx -y dsh-plugin-bgmhub-miliastra@1.1.0
+dsh plugin --profile web add dsh-plugin-bgmhub-miliastra@1.1.1
+opencode mcp add bgmhub -- npx -y dsh-plugin-bgmhub-miliastra@1.1.1
 ```
 
 [安装、参数和 WAV 导出示例](https://github.com/duduk233/BGMHub/blob/main/integrations/README.md) · [选曲 Skill](https://github.com/duduk233/BGMHub/blob/main/skills/bgmhub-miliastra/SKILL.md)
+
+## 在网页里选一段连续原曲
+
+无需安装插件。打开[「援军抵达」](https://bgm.070077.xyz/#scene=21)，点《厄难之年》的 **全曲 10 段**。蓝色标出第 6–10 段，情绪依次是激昂 → 温柔 → 怀念 → 平静。第 6 段从 1:00 开始，这次只取 **1:05.2–1:55.2**，正好 50 秒。点时间试听各段，点标签查看 AI 听感。书签保存选段的起止时间。
+
+播放器从 **0:00** 计时，进度条只覆盖选段。曲名下方保留原曲起止，波形上的竖线指示当前原曲位置。听感由 AI 生成，剪辑前请复听。
 
 ## 离线示例
 

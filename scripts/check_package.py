@@ -1,4 +1,4 @@
-"""Pack the actual npm artifact, audit its files, and start the extracted MCP offline."""
+"""Audit a supplied release TGZ or a fresh npm pack, then start the extracted MCP offline."""
 import argparse
 import hashlib
 import json
@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 from check import ROOT, public_sources
 
 
-def verify(output):
+def verify(output, artifact=None):
     sources = public_sources()
     pkg = json.loads(sources['package.json'])
     version = sources['VERSION'].decode().strip()
@@ -23,19 +23,25 @@ def verify(output):
         raise ValueError('DSH requires dsh.bundle.patch pointing to the packaged Cordis patch')
     if set(pkg['scripts']) - {'check', 'test', 'release:check'}:
         raise ValueError('Unexpected npm scripts; review lifecycle hooks before release')
-    npm = shutil.which('npm.cmd') or shutil.which('npm')
-    if not npm:
-        raise RuntimeError('npm is required')
     with TemporaryDirectory(prefix='bgmhub-package-') as folder:
         work = Path(folder)
-        subprocess.run([npm, 'pack', '--ignore-scripts', '--silent', '--pack-destination', folder],
-                       cwd=ROOT, check=True)
         tgz = work / f"{pkg['name']}-{version}.tgz"
-        with tarfile.open(tgz) as archive:
+        if artifact is None:
+            npm = shutil.which('npm.cmd') or shutil.which('npm')
+            if not npm:
+                raise RuntimeError('npm is required')
+            subprocess.run([npm, 'pack', '--ignore-scripts', '--silent', '--pack-destination', folder],
+                           cwd=ROOT, check=True)
+        else:
+            if artifact.name != tgz.name:
+                raise ValueError(f'Expected {tgz.name}')
+            shutil.copyfile(artifact, tgz)
+        with tarfile.open(tgz, 'r:gz') as archive:
             remaining = allowed.copy()
             for member in archive:
                 name = member.name.removeprefix('package/')
-                if not member.isfile() or name not in remaining or member.name != 'package/' + name:
+                if (not member.isfile() or name not in remaining or member.name != 'package/' + name
+                        or member.size != len(sources[name])):
                     raise ValueError(f'Unexpected npm file: {member.name}')
                 remaining.remove(name)
                 content = archive.extractfile(member).read()
@@ -69,4 +75,6 @@ def verify(output):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--out', type=Path, default=ROOT / 'dist')
-    verify(parser.parse_args().out)
+    parser.add_argument('--artifact', type=Path, help='verify a prebuilt release tarball against this source tree')
+    args = parser.parse_args()
+    verify(args.out, args.artifact)
