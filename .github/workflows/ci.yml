@@ -30,3 +30,4 @@ jobs:
           node-version: ${{ matrix.node }}
       - run: python -X utf8 scripts/check.py --tracked
       - run: python -X utf8 scripts/release.py
+      - run: npm pack --ignore-scripts --pack-destination dist

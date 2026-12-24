@@ -170,7 +170,8 @@ const BgmCore = (() => {
     }
 
     function extraPositive(track,a,b,index) {
-      const intervals=[];
+      // Public catalogs can retain merged hard-filter windows without raw review records.
+      const intervals=(track.filter_windows?.[index]??[]).filter(p=>intersection(p,a,b)>0);
       for(const p of track.repeats || []) {
         if(intersection(p,a,b)>0 && ['1','2'].includes(p.values[index])) intervals.push(p);
       }

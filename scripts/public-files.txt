@@ -24,6 +24,13 @@ examples/sidecar.json
 examples/view.js
 find.js
 index_local.py
+integrations/README.md
+integrations/client.js
+integrations/cordis.patch.yml
+integrations/dsh.mjs
+integrations/mcp.js
+integrations/miliastra.js
+integrations/skill.mjs
 libraries/local/catalog.py
 libraries/local/view.js
 libraries/miliastra/README.md
@@ -32,6 +39,7 @@ libraries/miliastra/queries.json
 libraries/miliastra/rescue.json
 libraries/miliastra/tags.json
 libraries/miliastra/view.js
+package.json
 playbook/README.md
 playbook/formats.md
 playbook/rationale.md
@@ -47,9 +55,11 @@ playbook/templates/listening-prompt.md
 scripts/check.py
 scripts/public-files.txt
 scripts/release.py
+skills/bgmhub-miliastra/SKILL.md
 skills/bgmhub/SKILL.md
 tests/test_cli.js
 tests/test_core.js
+tests/test_integrations.js
 tests/test_local.py
 web/library.html
 web/player.css

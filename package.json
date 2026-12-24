@@ -1,0 +1,30 @@
+{
+  "name": "dsh-plugin-bgmhub-miliastra",
+  "version": "0.2.0",
+  "description": "千星奇域 7.3 分段配乐检索 · DeepSeek Harness 与 OpenCode MCP",
+  "license": "MIT",
+  "repository": "github:duduk233/BGMHub",
+  "engines": {"node": ">=22"},
+  "main": "./integrations/dsh.mjs",
+  "exports": {
+    ".": "./integrations/dsh.mjs",
+    "./client": "./integrations/client.js",
+    "./skill": "./integrations/skill.mjs",
+    "./cordis.patch.yml": "./integrations/cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "bin": {"bgmhub-miliastra": "integrations/mcp.js"},
+  "files": ["core/search.js", "libraries/miliastra/adapter.js", "libraries/miliastra/queries.json", "libraries/miliastra/rescue.json", "integrations/", "skills/bgmhub-miliastra/SKILL.md"],
+  "dsh": {
+    "bundle": {"patch": "./integrations/cordis.patch.yml"},
+    "client": {"platform": "web", "inject": ["@deepseek-ai/dsh-client-ui-tool"]}
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.1",
+    "@deepseek-ai/dsh-tools": "^0.1.5-rc.3 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.3.0-rc.1 || ^0.3.0-rc.2"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/cordis": {"optional": true},
+    "@deepseek-ai/dsh-tools": {"optional": true}
+  }
+}

@@ -1,5 +1,11 @@
 /* Adapt the fixed queries to editable controls. Keep scoring and hard filters in search.js. */
 'use strict';
+function segmentSelection(segments,a,b){
+  const selected=[];
+  segments.forEach((p,i)=>{if(p.start_ms<b&&a<p.end_ms)selected.push(i+1)});
+  const label=selected.length>1?`${selected[0]}–${selected.at(-1)}`:String(selected[0]??'');
+  return {selected,label};
+}
 function sceneLinks(doc,api,examples){
   const short=i=>doc.fields[i].split('.').at(-1);
   const core=doc.spec.tags.filter(t=>t.use==='core').map(t=>t.id);
@@ -71,4 +77,4 @@ function sceneLinks(doc,api,examples){
   }
   return {form,scenes,identify,open,link,address,restore};
 }
-if(typeof module!=='undefined')module.exports={sceneLinks};
+if(typeof module!=='undefined')module.exports={sceneLinks,segmentSelection};

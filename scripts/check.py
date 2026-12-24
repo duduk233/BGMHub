@@ -66,7 +66,7 @@ def main():
             raise ValueError(f'Git and public manifest differ: {sorted(tracked ^ set(sources))}')
     print(f'{len(sources)} files, {check_links(sources)} local links', flush=True)
     for name in sources:
-        if name.endswith('.js'):
+        if name.endswith(('.js','.mjs')):
             subprocess.run(['node', '--check', name], cwd=ROOT, check=True)
     tests = [n for n in sources if n.startswith('tests/test_') and n.endswith('.js')]
     subprocess.run(['node', '--test', *tests], cwd=ROOT, check=True)

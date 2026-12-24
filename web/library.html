@@ -25,9 +25,10 @@
   <symbol id="add" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
   <symbol id="time-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
   <symbol id="mark" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-5-7 5Z"/></symbol>
+  <symbol id="segments-icon" viewBox="0 0 24 24"><path d="M2 6v12M22 6v12M10 6v12M6 10v4M14 9v6M18 11v2"/></symbol>
 </svg>
 <header class="wrap">
-  <div class="brand"><svg aria-hidden="true"><use href="#wave"/></svg><h1>BGMHub</h1><small id="stats"></small></div>
+  <div class="brand"><svg aria-hidden="true"><use href="#wave"/></svg><div><h1>BGMHub</h1><small id="collection" hidden></small></div><small id="stats"></small></div>
   <form id="finder" role="search"><button class="icon" aria-label="搜索"><svg><use href="#magnify"/></svg></button><input id="q" type="search" aria-label="曲名、ID 或专辑" placeholder="搜索曲名、ID 或专辑" autocomplete="off"></form>
   <div class="line tools">
     <button id="restore" class="flat" title="载入依据" aria-label="载入依据"><svg><use href="#upload"/></svg><span>载入依据</span></button>
@@ -57,7 +58,7 @@
   <section class="results">
     <p id="intro" class="note" hidden></p>
     <div class="line spread top"><h2 id="matches" aria-live="polite"></h2><div class="line result-tools">
-      <button id="saved" class="flat" aria-pressed="false" title="只看本页收藏的曲目"><svg><use href="#mark"/></svg><span>收藏</span><span id="savedCount"></span></button>
+      <button id="saved" class="flat" aria-haspopup="dialog" title="收藏夹"><svg><use href="#mark"/></svg><span>收藏</span><span id="savedCount"></span></button>
       <label class="sort"><svg><use href="#sort"/></svg><select id="ranking" aria-label="排序方式"><option value="">综合排序</option><option value="emotion">情绪与转折优先</option></select></label>
     </div></div>
     <div id="sceneInfo" class="line note"></div><div id="previous" class="ev" hidden></div>
@@ -66,13 +67,16 @@
     <div id="cards"></div><button id="more" class="tonal" hidden>查看更多</button>
   </section>
 </main>
+<dialog id="favorites" aria-labelledby="favoriteTitle">
+  <div class="line spread"><h2 id="favoriteTitle">收藏片段</h2><form method="dialog"><button class="icon" aria-label="关闭"><svg><use href="#close"/></svg></button></form></div>
+  <div id="bookmarks"></div>
+</dialog>
 <dialog id="about" aria-labelledby="aboutTitle">
   <h2 id="aboutTitle">选曲说明</h2><p id="version"></p>
-  <p>偏好影响排序。必须项需覆盖本阶段至少 80%，排除项有一次听出就剔除。硬条件请复听。</p>
-  <p>单阶段列表仅提示部分命中的时长，展开可查看所有标签及未知时长。</p>
-  <p>情绪与转折优先会加强情绪和氛围权重，比较阶段边界两侧各最多 3 秒。蓝色表示选段，竖线标出转折和响度峰。</p>
-  <p>收藏按曲目 ID 保存在当前浏览器。切换场景后，可只看收藏曲目中符合新条件的片段。导出依据可保留具体时间和筛选条件。</p>
-  <p>快捷键：按 / 搜索，按 Esc 关闭筛选或停止试听。</p>
+  <p>点色条查看全曲分段，点标签展开听感。蓝色标出选段涉及的段落，箭头展示主导情绪变化。</p>
+  <p>偏好影响排序。必须项需覆盖阶段时长的 80%，排除项只要听出一次就会剔除。</p>
+  <p>书签在此浏览器保存选段时间。导出依据可一并保留筛选条件。</p>
+  <p>/ 搜索　Esc 收起筛选或停止试听</p>
   <form method="dialog"><button class="flat">知道了</button></form>
 </dialog>
 <div id="toast" role="status" hidden></div>

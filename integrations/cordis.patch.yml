@@ -1,0 +1,5 @@
+- insert:
+    - id: bgmhub-miliastra
+      name: dsh-plugin-bgmhub-miliastra
+    - id: bgmhub-miliastra-skill
+      name: dsh-plugin-bgmhub-miliastra/skill

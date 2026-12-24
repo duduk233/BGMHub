@@ -4,7 +4,6 @@ function libraryView(doc,examples,prefix){
   const cloud=game&&/^https:\/\//.test(prefix);
   if(cloud&&(!prefix.endsWith('/')||doc.tracks.some(t=>!Number.isSafeInteger(t.bgm_id)||
       !['album','game'].includes(t.preview_source))))throw Error('云端试听配置不完整');
-  const preview=t=>t.preview_source==='album'?'专辑版':'游戏版';
   const shortcuts=[['迎战推进',examples[0].request],
     ['轻快日常',{phases:[{ms:20000,prefer:['轻盈','俏皮','拨弦']}]}],
     ['紧张转开阔',{phases:[{ms:10000,prefer:['紧张','压迫']},{ms:18000,prefer:['开阔','激昂']}]}],
@@ -37,16 +36,18 @@ function libraryView(doc,examples,prefix){
     el(row,'a','核对波形偏移','note').href=url;
   }
   return {
-    name:cloud?'千星奇域 7.3 · 云端试听':'千星奇域 7.3',
-    note:(cloud?'点击试听时联网，时间和响度按游戏文件计算':game?'游戏音源':doc.alignment?'标注音源与游戏对照':'标注音源')+' · 模型标注，节点时间待实测',
+    collection:'千星奇域 7.3',evidenceLabel:'AI 听感',
+    publicView:doc.info.format==='miliastra-web-1',
+    name:'千星奇域 7.3',bookmarkName:cloud?'千星奇域 7.3 · 云端试听':null,
+    note:cloud?'':(game?'游戏音源':doc.alignment?'标注音源与游戏对照':'标注音源')+' · 模型标注，节点时间待实测',
     groups:{'fit.region':'地域意象','fit.element':'元素意象','fit.theme':'主题意象'},
     protocols:{midpoint:'旧中点',context:'上下文实验',isolated:'定向复听',long:'长窗实验'},
-    clock:game?'7.3 游戏文件':'本地试听',copyNote:game?' · 节点时间待实测':'',shortcuts,actions:cloud?null:actions,
+    clock:cloud?'原曲':game?'7.3 游戏文件':'本地试听',copyNote:game&&!cloud?' · 节点时间待实测':'',shortcuts,actions:cloud?null:actions,
     audio:t=>cloud?`${prefix}${t.bgm_id}.mp3`:t.game_file??(t.source.audio==='game_7.3'?'bgm-tag/game-audio-73/audio/':prefix)+encodeURIComponent(t.source_file),
     previewEnd:t=>cloud&&t.preview_source==='album'?t.album_end_ms:null,
-    label:(t,alt)=>cloud?'云端 · '+preview(t):game&&alt?'专辑版':alt||t.source.audio?'游戏文件':'',
-    badge:t=>cloud?'云端 · '+preview(t):t.source.audio?(game?(t.source.annotation==='native'?'游戏版判听':'专辑标签已对齐'):'7.3 游戏音源'):'',
+    label:cloud?null:(t,alt)=>game&&alt?'专辑版':alt||t.source.audio?'游戏文件':'',
+    badge:cloud?null:t=>t.source.audio?(game?(t.source.annotation==='native'?'游戏版判听':'专辑标签已对齐'):'7.3 游戏音源'):'',
     scene(box,s){if(game&&!cloud&&s.number===examples.length)el(box,'a','试听 A 修订版').href='bgm-73-rescue-v2.html'},
-    segment(top,p){if(p.album_start_ms!=null)el(top,'small','原始答卷对应专辑 '+range(p.album_start_ms,p.album_end_ms))}
+    segment(top,p){if(!cloud&&p.album_start_ms!=null)el(top,'small','原始答卷对应专辑 '+range(p.album_start_ms,p.album_end_ms))}
   };
 }

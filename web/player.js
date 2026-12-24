@@ -3,30 +3,50 @@ const examples=__SCENES__;
 const view=libraryView(doc,examples,'__AUDIO_DIR__');
 const libraryLinks=sceneLinks(doc,api,examples),scenes=libraryLinks.scenes;
 const $=id=>document.getElementById(id), audio=$('audio');
-// Bookmarks are a view filter. Never add them to a query or a saved evidence record.
-const bookmarkKey='bgmhub:tracks:'+JSON.stringify([doc.info.format,doc.info.catalog,view.name]);
-let bookmarks=new Set(),savedOnly=false;
+// Keep legacy track IDs alongside exact clip positions; neither affects ranking.
+const bookmarkKey='bgmhub:tracks:'+JSON.stringify([doc.info.format,doc.info.catalog,view.bookmarkName??view.name]);
+const bookmarks=new Map();
 try{
-  const ids=JSON.parse(localStorage.getItem(bookmarkKey)??'[]');
-  if(Array.isArray(ids))bookmarks=new Set(ids.filter(id=>byId.has(id)));
+  const saved=JSON.parse(localStorage.getItem(bookmarkKey)??'[]');
+  if(Array.isArray(saved))for(const entry of saved){
+    const [id,a,b]=Array.isArray(entry)?entry:[entry];
+    if(!byId.has(id))continue;
+    if(Array.isArray(entry)&&(!Number.isSafeInteger(a)||!Number.isSafeInteger(b)||a<0||b<=a||b>byId.get(id).duration_ms))continue;
+    bookmarks.set(JSON.stringify(entry),entry);
+  }
 }catch{} // A sandboxed file viewer can deny access to browser storage.
 function updateBookmarks(){
   $('savedCount').textContent=bookmarks.size||'';
-  $('saved').setAttribute('aria-pressed',String(savedOnly));
-  $('saved').title=savedOnly?'显示所有匹配曲目':'只看收藏曲目';
+  $('saved').setAttribute('aria-label',`收藏夹，${bookmarks.size} 项`);
 }
-function markButton(b,id,title){
-  const saved=bookmarks.has(id);
+function markButton(b,key,title){
+  const saved=bookmarks.has(key);
   icon(b,'mark',(saved?'取消收藏 ':'收藏 ')+title);
   b.setAttribute('aria-pressed',String(saved));
 }
-function toggleBookmark(id,title){
-  if(bookmarks.has(id))bookmarks.delete(id);else bookmarks.add(id);
-  try{localStorage.setItem(bookmarkKey,JSON.stringify([...bookmarks]))}
+function toggleBookmark(key,title){
+  if(bookmarks.has(key))bookmarks.delete(key);else bookmarks.set(key,JSON.parse(key));
+  try{localStorage.setItem(bookmarkKey,JSON.stringify([...bookmarks.values()]))}
   catch{notify('浏览器限制了存储，本次收藏仅在当前页面有效')}
   updateBookmarks();
-  if(savedOnly){search();return}
-  for(const b of document.querySelectorAll('.bookmark'))if(b.dataset.id===String(id))markButton(b,id,title);
+  for(const b of document.querySelectorAll('.bookmark'))if(b.dataset.key===key)markButton(b,key,title);
+}
+function showBookmarks(){
+  const box=$('bookmarks');box.replaceChildren();
+  if(!bookmarks.size)el(box,'p','点选段旁的书签，保存这段原曲时间。');
+  for(const [key,entry] of [...bookmarks].reverse()){
+    const [id,a,b]=Array.isArray(entry)?entry:[entry],t=byId.get(id);
+    const row=el(box,'div','','line spread');
+    const go=btn(row,'',()=>{
+      $('favorites').close();sheet(false);
+      apply(a==null?{query:String(id),phases:[{ms:Math.min(t.duration_ms,25000)}]}:
+        libraryLinks.open(`#clip=${encodeURIComponent(id)},${a},${b}`));window.scrollTo(0,0);
+    },'flat');
+    el(go,'strong',t.title);el(go,'small',`${id} · ${a==null?'整首收藏':range(a,b)}`);
+    const remove=btn(row,'',()=>{toggleBookmark(key,t.title);showBookmarks()},'icon');
+    icon(remove,'close','移除 '+t.title);
+  }
+  if(!$('favorites').open)$('favorites').showModal();
 }
 const el=(parent,tag,text='',cls='')=>{const e=document.createElement(tag);e.className=cls;e.textContent=text;parent.append(e);return e};
 const btn=(p,text,fn,cls='',pressed=null)=>{const b=el(p,'button',text,cls);b.onclick=fn;if(pressed!==null)b.setAttribute('aria-pressed',String(pressed));return b};
@@ -57,9 +77,15 @@ function notify(text){
 document.title=`BGMHub · ${view.name}`;
 if(view.intro){$('intro').hidden=false;$('intro').textContent=view.intro}
 if(!view.audio){$('shape').parentElement.parentElement.hidden=true}
-$('stats').textContent=`${doc.tracks.length} 首`;$('stats').title=view.name;
+if(view.collection){$('collection').hidden=false;$('collection').textContent=view.collection}
+if(view.publicView){
+  const restore=$('restore');
+  $('about').querySelector('form').before(restore);
+  restore.querySelector('span').textContent='载入选曲依据';
+}
+$('stats').textContent=`${doc.tracks.length} 首`+(doc.info.segments?` · ${doc.info.segments.toLocaleString('en-US')} 段`:'');$('stats').title=view.name;
 updateBookmarks();
-$('saved').onclick=()=>{savedOnly=!savedOnly;updateBookmarks();search()};
+$('saved').onclick=showBookmarks;
 $('version').textContent=`${view.name} · ${doc.tracks.length} 首 · ${doc.info.segments} 段${view.note?' · '+view.note:''}`;
 $('scene').parentElement.hidden=!scenes.length;
 $('energy').parentElement.hidden=!api.energyField;
@@ -68,7 +94,7 @@ $('info').onclick=()=>$('about').showModal();
 function sheet(open){$('filters').setAttribute('aria-expanded',String(open))}
 $('filters').onclick=()=>sheet($('filters').getAttribute('aria-expanded')!=='true');
 document.addEventListener('keydown',e=>{
-  if(e.ctrlKey||e.metaKey||e.altKey||e.isComposing||$('about').open)return;
+  if(e.ctrlKey||e.metaKey||e.altKey||e.isComposing||$('about').open||$('favorites').open)return;
   if(e.key==='/'&&!e.target.matches('input,select,textarea,[contenteditable]')){e.preventDefault();$('q').focus();$('q').select()}
   if(e.key==='Escape'&&!e.target.matches('select,input[type=search]')){
     if($('filters').getAttribute('aria-expanded')==='true'){sheet(false);$('filters').focus()}
@@ -82,10 +108,17 @@ function apply(input,keepLocation=false){
   $('ranking').value=req.ranking??'';
   $('q').value=req.query;$('at').value=req.at_ms==null?'':sec(req.at_ms);$('category').value=req.source.category??'';
   $('per').value=String(req.perTrack);$('cue').value=req.cue_ms==null?'':sec(req.cue_ms);$('shape').value=req.shape;
-  $('advanced').open=!!(req.at_ms!=null||req.shape||req.cue_ms!=null||req.source.category||req.perTrack!==1);
+  $('advanced').open=req.at_ms!=null;
   draw();search({keepLocation});
 }
 const shortcuts=templates.map(([title,req])=>[btn($('preset'),title,()=>apply(req)),JSON.stringify(libraryLinks.form(req))]);
+function revealPreset(){
+  const row=$('preset'),button=row.querySelector('[aria-pressed=true]');
+  if(!button||row.scrollWidth<=row.clientWidth)return;
+  const clip=row.getBoundingClientRect(),rect=button.getBoundingClientRect();
+  if(rect.left<clip.left||rect.right>clip.right)row.scrollLeft+=rect.left-clip.left-3;
+}
+if(typeof ResizeObserver!=='undefined')new ResizeObserver(revealPreset).observe($('preset'));
 for(const x of scenes)$('scene').add(new Option(`${x.number} · ${x.name}`,x.number));
 $('scene').onchange=()=>apply(scenes[Number($('scene').value)-1].request);
 function draw(){
@@ -94,7 +127,9 @@ function draw(){
   $('phases').hidden=$('drop').hidden=phases.length===1;
   phases.forEach((x,i)=>{
     const phase=btn($('phases'),'',()=>{index=i;draw();$('phases').children[i].focus()},'phase',index===i);
-    el(phase,'small',`阶段 ${i+1}`);el(phase,'span',`${sec(x.ms)} 秒`);
+    const word=x.must[0]??x.prefer[0];
+    el(phase,'small',word??`阶段 ${i+1}`);el(phase,'span',`${sec(x.ms)} 秒`);
+    phase.setAttribute('aria-label',`阶段 ${i+1} ${word??''} ${sec(x.ms)} 秒`);
   });
   $('sec').value=sec(p.ms);$('energy').value=p.energy??'';$('drop').disabled=phases.length===1;$('new').disabled=phases.length===6;
   for(const [k,name] of Object.entries(kinds)){
@@ -115,16 +150,25 @@ function draw(){
     for(const {w,definition} of items){const selected=p[mode].includes(w);const b=btn(row,w,()=>{
       for(const k of Object.keys(kinds))p[k]=p[k].filter(t=>t!==w);
       if(!selected)p[mode].push(w);draw();search();
-    },'',selected);b.title=definition||title+' · '+w}
+    },'',selected);b.title=view.publicView?title+' · '+w:definition||title+' · '+w}
   }terms.scrollTop=scroll;
 }
-$('reset').onclick=()=>{previous=null;savedOnly=false;updateBookmarks();apply({phases:[defaults()]})};$('new').onclick=()=>{phases.push(defaults());index=phases.length-1;draw();search()};
+$('reset').onclick=()=>{previous=null;apply({phases:[defaults()]})};$('new').onclick=()=>{phases.push(defaults());index=phases.length-1;draw();search()};
 $('ranking').onchange=()=>search();
 $('drop').onclick=()=>{if(phases.length>1){phases.splice(index,1);index=Math.max(index-1,0);draw();search()}};
-$('sec').onchange=()=>{if(!$('sec').value||!$('sec').checkValidity()){$('sec').reportValidity();return}phases[index].ms=Math.round(1000*Number($('sec').value));draw();search()};
+$('sec').onchange=()=>{
+  if(!$('sec').value||!$('sec').checkValidity()){$('sec').reportValidity();return}
+  phases[index].ms=Math.round(1000*Number($('sec').value));
+  // Blur fires before click. Preserve the pending pointer target when changing tabs.
+  const tab=$('phases').children[index],duration=`${sec(phases[index].ms)} 秒`;
+  tab.lastElementChild.textContent=duration;
+  tab.setAttribute('aria-label',`阶段 ${index+1} ${phases[index].must[0]??phases[index].prefer[0]??''} ${duration}`);
+  if(phases.length>1)$('duration').textContent='共 '+sec(phases.reduce((n,x)=>n+x.ms,0))+' 秒';
+  search();
+};
 $('energy').onchange=()=>{phases[index].energy=$('energy').value||null;search()};$('category').onchange=$('per').onchange=$('shape').onchange=$('cue').onchange=search;
 $('finder').onsubmit=e=>{e.preventDefault();search()};
-$('q').oninput=e=>{if(e.isComposing)return;if(!$('q').value)$('at').value='';search()};
+$('q').oninput=e=>{if(e.isComposing)return;if($('q').value!==request?.query)$('at').value='';search()};
 $('at').onkeydown=e=>{if(e.key==='Enter')search()};$('at').onchange=search;
 $('search').onclick=()=>{search();if($('cards').childElementCount){sheet(false);window.scrollTo(0,0)}};
 function sceneLink(parent,text,scene,hit){
@@ -135,14 +179,14 @@ let reading=0;
 function clearRecord(){
   reading++;$('recordInfo').replaceChildren();$('loadError').hidden=true;$('loadError').textContent='';
 }
-$('restore').onclick=()=>$('record').click();
+$('restore').onclick=()=>{$('about').close();$('record').click()};
 $('record').onchange=async e=>{
   const file=e.target.files[0];if(!file)return;e.target.value='';
   const id=++reading;
   try{
     const text=await file.text();if(id!==reading)return;
     const saved=libraryLinks.restore(JSON.parse(text.replace(/^\uFEFF/,'')));
-    savedOnly=false;updateBookmarks();apply(saved.pinned);
+    apply(saved.pinned);
     const box=$('recordInfo');
     el(box,'span',saved.request.at_ms==null?`已核对导出依据 · 当前按原查询排第 ${saved.rank} 条`:'已核对导出依据 · 指定区间');
     if(saved.request.at_ms==null&&!libraryLinks.identify(saved.request))btn(box,'返回原查询全部候选',()=>apply(saved.request));
@@ -172,6 +216,7 @@ function search({keepLocation=false}={}){
   const shape=$('shape').value,cue_ms=$('cue').value===''?null:Math.round(1000*Number($('cue').value));
   let result,scene;
   const perTrack=+$('per').value;
+  $('advanced').querySelector('summary').textContent='更多筛选'+(shape||cue_ms!=null||category||perTrack!==1||at!==null?' · 已设置':'');
   request=structuredClone({phases,shape,cue_ms,source:category?{category}:{},query:$('q').value,perTrack,limit:Math.max(2000,doc.tracks.length*perTrack)});
   if($('ranking').value)request.ranking=$('ranking').value;
   showPrevious();
@@ -179,16 +224,12 @@ function search({keepLocation=false}={}){
   try{result=api.explain(request);hits=result.hits;scene=libraryLinks.identify(request)}
   catch(e){if(!keepLocation)updateLocation('');el($('cards'),'div',e.message,'empty err');return}
   if(!keepLocation)updateLocation(libraryLinks.address(request,hits[0]));
-  if(savedOnly){hits=hits.filter(h=>bookmarks.has(api.idOf(h)));shown=0}
   currentScene=scene;
   const signature=JSON.stringify(libraryLinks.form(request));
   for(const [button,key] of shortcuts){
     button.setAttribute('aria-pressed',String(key===signature));
-    if(key===signature){
-      const row=$('preset');
-      row.scrollLeft+=button.getBoundingClientRect().left-row.getBoundingClientRect().left;
-    }
   }
+  revealPreset();
   if(scene){
     $('scene').value=String(scene.number);
     view.scene?.($('sceneInfo'),scene);
@@ -200,15 +241,11 @@ function search({keepLocation=false}={}){
   const pending=hits.filter(h=>h.uncertain).length;
   const messages=[];
   if(view.audio&&hits.some(h=>h.needsReview))messages.push('请复听确认筛选条件');
-  if(!savedOnly&&result.ranking.top_tied>1&&result.ranking.top_tied<hits.length)messages.push(`${result.ranking.top_tied} 段并列第一`);
+  if(result.ranking.top_tied>1&&result.ranking.top_tied<hits.length)messages.push(`${result.ranking.top_tied} 段并列第一`);
   const notice=view.notice?.(request,hits);if(notice)messages.push(notice);
   if(pending)messages.push(`${pending} 段待判`);
   $('feedback').textContent=messages.join(' · ');
   if(!hits.length){
-    if(savedOnly){
-      const empty=el($('cards'),'div',bookmarks.size?'收藏曲目中没有符合当前条件的片段。':'点击曲目旁的书签图标，就能在这里找到它。','empty');
-      btn(empty,'查看全部匹配曲目',()=>$('saved').click(),'tonal');return;
-    }
     const reason=!result.matching?'曲名、ID、专辑或分类没有匹配项。':result.tooShort===result.matching?(at===null?'符合资料条件的曲目都短于要求的总时长。':'从指定起点开始，原曲剩余时长不足。'):Object.keys(result.rejected).join('；')+'。';
     const empty=el($('cards'),'div',reason,'empty');
     btn(empty,'清除筛选',()=>apply({query:result.matching?$('q').value:'',phases:[defaults()]}),'tonal');
@@ -240,6 +277,70 @@ function chart(parent,t,h){
   g.fillStyle='#002e6f';for(const step of h.stages.slice(1))g.fillRect(x(step.start_ms),0,4,96);
   if(h.cue){g.fillStyle='#af3b5e';g.fillRect(x(h.cue.at_ms)-2,0,4,96)}
 }
+function segmentBrowser(article,graph,summary,panel,t,a,b){
+  const parts=t.segments;
+  if(!parts.length)return;
+  const {selected,label}=segmentSelection(parts,a,b);
+  const caption=`全曲 ${parts.length} 段`+(label?` · 选中第 ${label} 段`:' · 选区未标注');
+  const moods=selected.map(n=>doc.fields.find((key,i)=>key.startsWith('emotion.')&&parts[n-1].values[i]==='2'));
+  const changes=moods.filter((m,i)=>m!==moods[i-1]);
+  if(moods.length&&moods.every(Boolean)){
+    const flow=el(article.querySelector('.name'),'small',changes.map(short).join(' → '),'mood-flow');
+    flow.title='选段各段的主导情绪示例：'+flow.textContent;
+  }
+  const drawer=el(article,'section','','chapters');drawer.hidden=true;
+  drawer.id='chapters-'+shown;drawer.setAttribute('aria-label',t.title+' 全曲分段');
+  const toggle=btn(summary,'',()=>show(drawer.hidden),'chapters-toggle');
+  toggle.innerHTML='<svg aria-hidden="true"><use href="#segments-icon"/></svg><span></span><svg aria-hidden="true"><use href="#down"/></svg>';
+  toggle.querySelector('span').textContent=caption;
+  summary.prepend(toggle);toggle.setAttribute('aria-controls',drawer.id);toggle.setAttribute('aria-expanded','false');
+  toggle.setAttribute('aria-label','全曲分段：'+caption);
+  const strip=btn(graph,'',e=>{
+    const box=strip.getBoundingClientRect(),at=(e.clientX-box.left)*t.duration_ms/box.width;
+    const i=e.detail?parts.findIndex(p=>p.start_ms<=at&&at<p.end_ms):-1;
+    show(true,i);
+  },'chapter-strip');
+  strip.setAttribute('aria-label',caption+'，展开分段');strip.setAttribute('aria-controls',drawer.id);
+  strip.title='按原曲时间查看分段';
+  for(const [i,p] of parts.entries()){
+    const bar=el(strip,'span','',selected.includes(i+1)?'inside':'');
+    bar.style.left=100*p.start_ms/t.duration_ms+'%';bar.style.width=100*(p.end_ms-p.start_ms)/t.duration_ms+'%';
+    bar.title=`第 ${i+1} 段 · ${range(p.start_ms,p.end_ms)}`;
+  }
+  graph.querySelector('.chart').after(strip);
+  function show(open,index=-1){
+    drawer.hidden=!open;toggle.setAttribute('aria-expanded',String(open));
+    if(!open)return;
+    if(!drawer.childElementCount)populate();
+    const list=drawer.lastElementChild;
+    const row=list.children[index<0?(selected[0]??1)-1:index];
+    for(const child of list.children)child.classList.toggle('pointed',child===row&&index>=0);
+    list.scrollTop=row.offsetTop;
+    if(drawer.getBoundingClientRect().top>innerHeight-140)toggle.scrollIntoView({block:'start'});
+  }
+  function populate(){
+    const top=el(drawer,'div','','line spread');
+    el(top,'strong',`${view.evidenceLabel??'分段标注'} · ${parts.length} 段`);
+    el(top,'small',`选段 ${range(a,b)}`);
+    const list=el(drawer,'div','','chapter-list');
+    for(const [i,p] of parts.entries()){
+      const row=el(list,'div','',selected.includes(i+1)?'chapter inside':'chapter');
+      const stamp=el(row,'div','','chapter-time');el(stamp,'strong',String(i+1).padStart(2,'0'));
+      const end=Math.min(p.end_ms,view.previewEnd?.(t)??Infinity,t.playable_ms??Infinity);
+      const times=range(p.start_ms,p.end_ms);
+      if(view.audio&&end>p.start_ms)btn(stamp,'▶ '+times,()=>play(panel,t,p.start_ms,end),'flat');
+      else el(stamp,'span',times);
+      const text=el(row,p.evidence?'details':'div','','chapter-text');
+      const tags=['2','1'].flatMap(v=>doc.fields.filter((key,j)=>key!==api.energyField&&p.values[j]===v));
+      const title=el(text,p.evidence?'summary':'strong',tags.slice(0,3).map(short).join(' · ')||(view.evidenceLabel??'分段标注'));
+      if(selected.includes(i+1)&&(a>p.start_ms||b<p.end_ms)){
+        el(title,'small','选用 '+range(Math.max(a,p.start_ms),Math.min(b,p.end_ms)),'cut');
+      }
+      if(p.evidence)el(text,'p',p.evidence);
+      else if(!tags.length)el(text,'small','无听感描述');
+    }
+  }
+}
 function showPrevious(){
   const box=$('previous');box.replaceChildren();box.hidden=!previous;
   if(!previous)return;
@@ -270,11 +371,13 @@ function card(h){
     toggle.dataset.title=t.title;toggle.dataset.id=id;icon(toggle,'play','试听 '+t.title);
   }
   const name=el(head,'div','','name');el(name,'h3',t.title).title=t.title;
-  el(name,'small',[String(id),t.source?.category].filter(Boolean).join(' · '));
+  const category=t.source?.category;
+  el(name,'small',[String(id),view.publicView&&category==='其他需求'?'':category].filter(Boolean).join(' · '));
   const graph=el(head,'div','','graph');chart(graph,t,h);
   const timing=el(graph,'div','','line spread');el(timing,'span',range(a,b));el(timing,'span',`${sec(b-a)} 秒`);
-  const bookmark=btn(head,'',()=>toggleBookmark(id,t.title),'icon bookmark');
-  bookmark.dataset.id=id;markButton(bookmark,id,t.title);
+  const key=JSON.stringify([id,a,b]);
+  const bookmark=btn(head,'',()=>toggleBookmark(key,t.title),'icon bookmark');
+  bookmark.dataset.key=key;markButton(bookmark,key,t.title);
   const copy=btn(head,'',async()=>{
     const text=`BGM ${id} ${t.title} · ${view.clock??'本地试听'} [${sec(a)}, ${sec(b)}) 秒${view.copyNote??''}`;
     try{await navigator.clipboard.writeText(text);notify('已复制 ID 与时间')}catch{window.prompt('复制本地试听位置',text)}
@@ -283,11 +386,22 @@ function card(h){
   icon(expand,'down','详情与更多操作');expand.setAttribute('aria-expanded','false');
   const summary=el(article,'div','','summary line');
   if(h.stages.length>1){
+    const controls=el(summary,'div','','line moments');
+    if(h.joins)el(controls,'small','转折');
     for(const [i,s] of h.stages.entries()){
       if(!i&&h.joins)continue;
       const at=s.start_ms;
-      const title=h.joins?'转折 '+sec(at-a)+' 秒':'阶段 '+(i+1);
-      audition(summary,title,()=>i&&h.joins?play(panel,t,Math.max(a,at-3000),Math.min(b,at+3000)):play(panel,t,at,s.end_ms),'mini');
+      const title=h.joins?sec(at-a)+' 秒':(phases[i].must[0]??phases[i].prefer[0]??'阶段 '+(i+1))+' '+sec(s.end_ms-at)+' 秒';
+      audition(controls,title,()=>i&&h.joins?play(panel,t,Math.max(a,at-3000),Math.min(b,at+3000)):play(panel,t,at,s.end_ms),'mini');
+    }
+    if(view.publicView){
+      const labels=h.stages.flatMap((stage,i)=>Object.entries(stage.values).filter(([key])=>
+        key!==api.energyField&&!stage.checks[key]&&phases[i].prefer.includes(short(key))).map(([,v])=>v['1']+v['2']));
+      if(labels.length&&labels.some(n=>!n)){
+        const count=labels.filter(Boolean).length;
+        const hint=el(summary,'small',`偏好 ${count}/${labels.length}`);
+        hint.title='各阶段有标注支持的偏好项数，展开详情查看时长';
+      }
     }
   }else{
     const labels=[];
@@ -301,6 +415,8 @@ function card(h){
   if(h.cue)audition(summary,'峰值 '+sec(h.cue.offset_ms)+' 秒',()=>play(panel,t,Math.max(a,h.cue.at_ms-2000),Math.min(b,h.cue.at_ms+2000)),'mini');
   if(h.uncertain)el(summary,'span','覆盖待判','flag caution');
   const panel=el(article,'div','','detail');panel.hidden=true;
+  segmentBrowser(article,graph,summary,panel,t,a,b);
+  article.append(panel);
   const meta=el(panel,'div','','line spread');if(t.source?.album)el(meta,'span',t.source.album,'note');
   const badge=view.badge?.(t);if(badge)el(meta,'span',badge,'flag');
   if(currentScene)sceneLink(meta,'定位本段',currentScene,h);
@@ -346,12 +462,12 @@ function card(h){
     for(const tag of contextTags)if(Object.hasOwn(stage.values,tag.id)){
       const lead=Math.min(tag.context_ms,stage.start_ms),line=el(panel,'div','','line note');
       if(lead&&view.audio)btn(line,`▶ 连同前 ${sec(lead)} 秒试听`,()=>play(panel,t,stage.start_ms-lead,stage.end_ms));
-      el(line,'span',`${short(tag.id)}：${tag.definition}${lead<tag.context_ms?' 此处距曲首不足 '+sec(tag.context_ms)+' 秒。':''}`);
+      if(!view.publicView)el(line,'span',`${short(tag.id)}：${tag.definition}${lead<tag.context_ms?' 此处距曲首不足 '+sec(tag.context_ms)+' 秒。':''}`);
     }
   }
   const parts=t.segments.filter(p=>BgmSearch.intersection(p,a,b)>0);
-  const evidence=parts.slice(0,2).map(p=>p.evidence).filter(Boolean).join(' ');
-  if(evidence)el(panel,'p',evidence);
+  const evidence=view.publicView?'':parts.slice(0,2).map(p=>p.evidence).filter(Boolean).join(' ');
+  if(evidence){const note=el(panel,'p');if(view.evidenceLabel)el(note,'strong',view.evidenceLabel+' · ');note.append(evidence)}
   const actions=el(panel,'div','','line actions');
   view.actions?.(actions,panel,t,a,b);
   const playable=Math.min(t.playable_ms??t.duration_ms,view.previewEnd?.(t)??Infinity);
@@ -375,9 +491,9 @@ function card(h){
   if(dispute)el(panel,'p',`本段与旧判断有分歧，建议核对 ${range(dispute.start_ms,dispute.end_ms)} 的${dispute.fields.map(short).join('、')}。`,'note');
   const paired=candidate.repeats.reduce((n,p)=>n+p.end_ms-p.start_ms,0);
   const coverage=paired?`独立抽查覆盖 ${sec(paired)} / ${sec(b-a)} 秒`:'此段无独立抽查记录';
-  const details=el(panel,'details');el(details,'summary',`查看 ${parts.length} 段原始依据和档位 · ${coverage}`);
+  const details=el(panel,'details');el(details,'summary',view.publicView?`查看 ${parts.length} 段 AI 听感和标签`:`查看 ${parts.length} 段原始依据和档位 · ${coverage}`);
   details.ontoggle=()=>{if(!details.open||details.children.length>1)return;
-    el(details,'p','段界是估计位置；传输分块点不代表自然转折。0 无，1 次要，2 主导，? 未知。','note');
+    el(details,'p','分段边界是估计位置，不一定是自然转折。0 无，1 次要，2 主导，? 未知。','note');
     for(const d of differences){
       const line=el(details,'div','','line');
       const text=v=>d.field===api.energyField?({'0':'低','1':'中','2':'高'}[v]??'未知'):({'0':'无','1':'次要','2':'主导'}[v]??'未知');
@@ -388,7 +504,8 @@ function card(h){
       const prefix=`阶段 ${i+1} · ${short(w)}：`;
       const note=x.mode==='must'?`首遍听出 ${sec(x.primary_positive_ms)} 秒，需 ${sec(x.target_ms)} 秒。未知 ${sec(x.unknown_ms)} 秒，另有 ${sec(x.contrary_positive_ms)} 秒与其他阳性记录相冲突。`
         :`首遍明确无 ${sec(x.primary_absent_ms)} 秒，未知 ${sec(x.unknown_ms)} 秒。现有记录未见阳性，排除仍需复听。`;
-      el(details,'p',prefix+note,'note');
+      const simple=x.mode==='must'?`覆盖 ${sec(x.primary_positive_ms)} 秒，要求 ${sec(x.target_ms)} 秒。`:'未发现排除项，请试听确认。';
+      el(details,'p',prefix+(view.publicView?simple:note),'note');
     }
     for(const p of candidate.prior){
       const words=p.positive.filter(w=>h.stages.some(s=>s.checks[w] && BgmSearch.intersection(s,p.start_ms,p.end_ms)>0));
@@ -399,7 +516,7 @@ function card(h){
     for(const [group,rows] of [['首遍',parts],['独立复听',(t.repeats??[]).filter(p=>BgmSearch.intersection(p,a,b)>0)]])for(const p of rows){
       const x=el(details,'div','','ev'),top=el(x,'div','','line');
       audition(top,'▶ '+range(p.start_ms,p.end_ms),()=>play(panel,t,p.start_ms,Math.min(playable,p.end_ms)));
-      el(top,'small',[group,({block:'分块起始',track:'曲首',listener:'块内转折'})[p.boundary]].filter(Boolean).join(' · '));
+      el(top,'small',[view.publicView?view.evidenceLabel:group,({block:'分块起始',track:'曲首',listener:'块内转折'})[p.boundary]].filter(Boolean).join(' · '));
       view.segment?.(top,p);
       if(p.evidence)el(x,'p',p.evidence);el(x,'small',doc.fields.map((key,i)=>short(key)+' '+(key===api.energyField?(['低','中','高'][p.values[i]]??'?'):p.values[i])).join('　'));
       if(p.task)el(x,'small','任务 '+p.task+' · 段 '+(p.segment+1));
@@ -438,9 +555,9 @@ async function play(panel,t,a,b,at=a,alternate=null){
       audio.src=cached.url;
     }else audio.src=src;
     audio.currentTime=at/1000;await audio.play();
-  }catch(e){if(serial===id)$('clock').textContent=remote?'云端试听失败，请检查网络后重试。':'播放失败，请检查本地音源。'+e.message}
+  }catch(e){if(serial===id)$('clock').textContent=remote?'试听失败，请检查网络后重试。':'播放失败，请检查本地音源。'+e.message}
 }
-audio.onerror=()=>{if(active?.remote&&audio.error){syncButton();$('clock').textContent='云端试听失败，请检查网络后重试。'}};
+audio.onerror=()=>{if(active?.remote&&audio.error){syncButton();$('clock').textContent='试听失败，请检查网络后重试。'}};
 function tick(){if(!active||audio.paused)return;const p=Math.round(audio.currentTime*1000);$('clock').textContent=time(p)+'　/　'+range(active.a,active.b);
   if(p>=active.b){audio.pause();audio.currentTime=active.b/1000;return}frame=requestAnimationFrame(tick)}
 audio.onpause=syncButton;
@@ -453,7 +570,6 @@ audio.onseeked=()=>{
 };
 audio.ontimeupdate=()=>{if(active&&audio.currentTime*1000>=active.b)audio.pause()};
 function openLocation(){
-  savedOnly=false;updateBookmarks();
   try{apply(libraryLinks.open(location.hash),true)}
   catch(e){
     halt();clearRecord();phases=[defaults()];index=0;mode='prefer';hits=[];shown=0;request=null;currentScene=null;

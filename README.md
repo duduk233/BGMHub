@@ -1,14 +1,22 @@
 # BGMHub
 
-**按演出时间找配乐片段。** 比如「前 10 秒紧张，后 8 秒平静」，BGMHub 会从已有标注的曲库里找出连续片段，标出原曲起点、转折时刻和每个阶段的匹配依据。
+**从千星奇域 7.3 的 207 首配乐、2,473 个标注段里，按剧情和时长找一段原曲。**
 
-[下载发行版](https://github.com/duduk233/BGMHub/releases/latest) · [快速试用](#快速试用) · [导入曲库](docs/usage.md) · [选曲 Skill](skills/bgmhub/SKILL.md) · [标注方法](playbook/README.md) · [适配器开发](docs/architecture.md) · [MIT](LICENSE)
+[打开选曲网站](https://bgmhub.pages.dev/) · [DSH 音乐卡片与 OpenCode 接入](integrations/README.md) · [下载发行版](https://github.com/duduk233/BGMHub/releases/latest) · [导入自己的曲库](docs/usage.md) · [标注方法](playbook/README.md) · [MIT](LICENSE)
+
+打开[「援军抵达」](https://bgmhub.pages.dev/#scene=21)，点《厄难之年》的 **全曲 10 段**。蓝色标出第 6–10 段，情绪依次是激昂 → 温柔 → 怀念 → 平静。第 6 段从 1:00 开始，这次只取 **1:05.2–1:55.2**，正好 50 秒。点时间试听各段，点标签查看 AI 听感。书签保存选段的起止时间。
+
+分段是原曲时间轴上的标注。你可以从一段中间开始，跨过多个标注段，始终使用同一首连续的原曲。听感由 AI 生成，剪辑前请复听。
+
+### 用自然语言选曲
+
+在 [DeepSeek Harness 或 OpenCode](integrations/README.md) 里说：「前 10 秒紧张，后 8 秒平静，给我三段，标出转折。」宿主把剧情转成检索条件，返回曲目 ID、原曲时间、分段听感和定位链接。DSH Web 还支持在对话卡片内试听。网页搜索框可直接搜曲名、ID 或专辑。
+
+## 离线示例
 
 ![蓝色选曲界面。左侧设置紧张和平静两个阶段，右侧显示三首虚构曲目的候选时间轴。](docs/preview.png)
 
-## 快速试用
-
-**零安装体验**：从 [Releases](https://github.com/duduk233/BGMHub/releases/latest) 下载 `BGMHub-demo.html`，用浏览器打开。发行包 `BGMHub-版本号.zip` 中也包含 `examples/demo.html`。示例使用虚构标注，无音频。试着切换场景、收藏曲目、展开候选核对转折时间。
+从 [Releases](https://github.com/duduk233/BGMHub/releases/latest) 下载 `BGMHub-demo.html`，用浏览器打开。发行包 `BGMHub-版本号.zip` 中也包含 `examples/demo.html`。示例使用虚构标注，无音频。
 
 **从源码体验**：克隆后进入仓库，任选一条命令运行。无需安装第三方 Python 或 npm 包。
 
@@ -58,7 +66,7 @@ node find.js examples/library.json examples/query.json --record 1 --out pick.jso
 
 ## 项目边界
 
-- [本地目录](libraries/local/)可独立使用。[千星奇域 7.3](libraries/miliastra/README.md) 是可选的兼容适配器，需要已有索引。
+- [本地目录](libraries/local/)可独立使用。[千星奇域 7.3](libraries/miliastra/README.md) 网站与插件使用公开索引，开发者也可[适配其他曲库](docs/architecture.md)。
 - [公开范围](docs/distribution.md)包括代码、文档、词表、示例和测试。音源、真实曲库和人工评价由使用者自行保管。生成的 HTML 内含索引和标注，分享前请阅读[隐私说明](SECURITY.md)。
 - 匹配分只用于候选排序。硬性排除、剪辑位置和目标平台的播放表现仍需复核。
 

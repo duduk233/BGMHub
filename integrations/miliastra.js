@@ -1,0 +1,118 @@
+'use strict';
+const {createHash}=require('node:crypto');
+const {readFile}=require('node:fs/promises');
+const {prepare}=require('../libraries/miliastra/adapter.js');
+const scenes=[...require('../libraries/miliastra/queries.json'),require('../libraries/miliastra/rescue.json')];
+const site='https://bgmhub.pages.dev/';
+const catalog='catalog-7.3-v1.json';
+const mirror='https://4687ecd1.bgmhub.pages.dev/';
+const digest='63391ce6a40052be92d3bb3b3080d472e170e6365a091d55319e5ae82da01ba0';
+const instructions='按剧情查千星奇域配乐：先用 bgmhub_schema 确认标签，再按时序调用 bgmhub_search。用 bgmhub_segments 展示单曲拆段。返回 ID、原曲时间、转折和链接。AI 听感未经逐条人审；未知、待判、并列和大响度差要说明。不要推断真机节点参数。';
+const words={type:'array',items:{type:'string'},maxItems:56};
+const phase={type:'object',required:['ms'],additionalProperties:false,properties:{
+  ms:{type:'integer',minimum:1,maximum:3600000},must:words,prefer:words,exclude:words,
+  energy:{type:'string',enum:['0','1','2']}
+}};
+function tool(name,description,properties={},required=[]){
+  return {name,description,inputSchema:{type:'object',properties,required,additionalProperties:false}};
+}
+const tools=[
+  tool('bgmhub_schema','列出千星奇域 7.3 的标签、限用条件和 21 个预设场景，选曲前先查。'),
+  tool('bgmhub_segments','按曲目 ID 查看全曲各段原曲时间、标签、AI 听感和定位链接。',{
+    bgm_id:{type:'integer',minimum:1,description:'曲目数字 ID'}},['bgm_id']),
+  tool('bgmhub_search','千星奇域按情绪变化找连续配乐片段。传 phases 或 scene。偏好参与排序，必须覆盖至少 80%，排除任一阳性即剔除。',{
+    phases:{type:'array',items:phase,minItems:1,maxItems:6,description:'1–6 个阶段，例如 [{"ms":10000,"prefer":["紧张"]},{"ms":8000,"prefer":["平静"],"energy":"0"}]；must/exclude 仅用于硬条件。'},
+    scene:{type:'integer',minimum:1,maximum:21,description:'预设编号 1–21，与 phases 互斥'},
+    query:{type:'string',maxLength:120,description:'限定曲名、ID 或专辑；剧情用 phases 表达'},
+    cue_ms:{type:'integer',minimum:0,description:'距演出开始的目标响度峰毫秒数'},
+    shape:{type:'string',enum:['rise','fall','soft','steady'],description:'首尾响度：rise、fall、soft 或 steady'},
+    limit:{type:'integer',minimum:1,maximum:5,description:'返回 1–5 条，默认 3 条'}
+  })
+];
+
+// Both transports validate here. The model cannot choose a file or a network destination.
+function validate(value,s,key){
+  const fail=()=>{throw Error(`${key} 参数无效`)};
+  if(s.enum&&!s.enum.includes(value))fail();
+  if(s.type==='integer'){
+    if(!Number.isSafeInteger(value)||value<s.minimum||value>s.maximum)fail();
+  }else if(s.type==='string'){
+    if(typeof value!=='string'||!value.length||value.length>(s.maxLength??80))fail();
+  }else if(s.type==='array'){
+    if(!Array.isArray(value)||value.length<s.minItems||value.length>s.maxItems)fail();
+    value.forEach((v,i)=>validate(v,s.items,`${key}[${i}]`));
+  }else{
+    if(!value||typeof value!=='object'||Array.isArray(value))fail();
+    for(const k of s.required)if(!Object.hasOwn(value,k))throw Error(`缺少 ${k}`);
+    for(const [k,v] of Object.entries(value)){
+      if(!Object.hasOwn(s.properties,k))fail();
+      validate(v,s.properties[k],k);
+    }
+  }
+}
+
+function decode(bytes){
+  if(createHash('sha256').update(bytes).digest('hex')!==digest)throw Error('公开索引校验失败，请核对插件和曲库版本');
+  return JSON.parse(bytes.toString('utf8'));
+}
+async function download(origin){
+  const response=await fetch(origin+catalog,{redirect:'error',signal:AbortSignal.timeout(13000)});
+  if(!response.ok)throw Error('索引请求失败：HTTP '+response.status);
+  const chunks=[];let size=0;
+  for await(const chunk of response.body){
+    size+=chunk.length;
+    if(size>4*1024*1024)throw Error('索引过大');
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+async function load(){
+  if(process.env.BGMHUB_INDEX)return decode(await readFile(process.env.BGMHUB_INDEX));
+  // Retry transport failures once on the pinned release deployment. Never retry a bad digest.
+  const bytes=await download(site).catch(()=>download(mirror));
+  return decode(bytes);
+}
+
+const link=(id,p)=>`${site}#clip=${id},${p.start_ms},${p.end_ms}`;
+function createService(loader=load){
+  let ready;
+  async function init(){
+    const doc=await loader();
+    return {doc,api:prepare(doc),tracks:new Map(doc.tracks.map(t=>[t.bgm_id,t]))};
+  }
+  return async function call(name,args={}){
+    const spec=tools.find(t=>t.name===name);
+    if(!spec)throw Error('未知工具');
+    validate(args,spec.inputSchema,name);
+    if(name==='bgmhub_search'&&!!args.scene===!!args.phases)throw Error('请提供 phases 或 scene，且只选一个');
+    ready??=init().catch(e=>{ready=null;throw e});
+    const {api,doc,tracks}=await ready;
+    const meta={catalog:doc.info.catalog,clock:doc.info.clock,human_validated:false};
+    if(name==='bgmhub_schema')return {...meta,tracks:tracks.size,segments:doc.info.segments,
+      tags:api.descriptors.map(({id,aliases},i)=>({id,aliases,mode:id===api.energyField?'energy':api.preferenceOnly.has(i)?'prefer':'prefer/must/exclude'})),
+      scenes:scenes.map((s,i)=>({scene:i+1,name:s.name})),instructions};
+    if(name==='bgmhub_segments'){
+      const t=tracks.get(args.bgm_id);
+      if(!t)throw Error('未找到曲目 ID');
+      const segments=t.segments.map((p,i)=>{
+        const span={start_ms:p.start_ms,end_ms:Math.min(p.end_ms,t.playable_ms??t.duration_ms)};
+        return {number:i+1,...span,ai_note:p.evidence,
+          dominant:doc.fields.filter((f,j)=>p.values[j]==='2'&&f!==api.energyField),
+          energy:p.values[doc.fields.indexOf(api.energyField)]??'?',url:link(t.bgm_id,span)};
+      });
+      return {...meta,bgm_id:t.bgm_id,title:t.title,duration_ms:t.duration_ms,segments};
+    }
+    const {scene,phases,limit=3,...options}=args;
+    const request={...(scene?scenes[scene-1].request:{ranking:'emotion',phases}),...options,limit};
+    const {hits,...diagnostics}=api.explain(request);
+    return {...meta,request,diagnostics,candidates:hits.map(h=>{
+      const t=tracks.get(h.bgm_id),d=api.describe(h);
+      const pieces=t.segments.flatMap((s,i)=>s.start_ms<h.end_ms&&s.end_ms>h.start_ms?
+        [{number:i+1,start_ms:s.start_ms,end_ms:s.end_ms,ai_note:s.evidence}]:[]);
+      return {bgm_id:h.bgm_id,title:t.title,start_ms:h.start_ms,end_ms:h.end_ms,url:link(h.bgm_id,h),
+        score:h.score,uncertain:h.uncertain,needsReview:h.needsReview,stages:h.stages,turns:h.turns,
+        joins:h.joins,edge:d.edge,cue:h.cue,total_segments:t.segments.length,segments:pieces};
+    })};
+  };
+}
+module.exports={createService,decode,instructions,tools};

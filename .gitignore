@@ -8,6 +8,8 @@ node_modules/
 Thumbs.db
 dist/
 *.zip
+*.tgz
+catalog-*.json
 *.wav
 *.flac
 *.ogg

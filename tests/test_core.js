@@ -2,7 +2,7 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const {prepare}=require('../core/search.js');
-const {sceneLinks}=require('../web/scene_links.js');
+const {sceneLinks,segmentSelection}=require('../web/scene_links.js');
 const {search,schema,record,compare}=require('../find.js');
 
 function library(){
@@ -17,6 +17,30 @@ function library(){
     {id:'untagged',title:'untagged',duration_ms:8000,segments:[]}];
   return {fields,spec,tracks,default_ms:8000,info:{format:'test'}};
 }
+
+test('a cue can cross annotation boundaries, end exactly on one, or sit in a gap',()=>{
+  const segments=library().tracks[0].segments;
+  assert.deepEqual(segmentSelection(segments,3000,4000),{selected:[1],label:'1'});
+  assert.deepEqual(segmentSelection(segments,4000,5000),{selected:[2],label:'2'});
+  assert.deepEqual(segmentSelection(segments,3900,4100),{selected:[1,2],label:'1–2'});
+  segments[1].start_ms=5000;
+  assert.deepEqual(segmentSelection(segments,4000,5000),{selected:[],label:''});
+});
+
+test('merged filter windows preserve exclusions and uncertainty without exporting raw votes',()=>{
+  const doc=library(),track=doc.tracks[0];
+  const span={start_ms:4000,end_ms:7000};
+  const query=mode=>({query:track.id,at_ms:4000,phases:[{ms:2500,[mode]:['storm']}]});
+  track.audit=[{...span,positive:[0]}];
+  const expected=prepare(doc).find(query('must'));
+  delete track.audit;
+  track.filter_windows={0:[span]};
+  const api=prepare(doc),actual=api.find(query('must'));
+  assert.deepEqual(actual,expected);
+  assert.equal(actual[0].uncertain,true);
+  assert.deepEqual(api.find(query('exclude')),[]);
+  assert.deepEqual(api.describe(actual[0]).prior,[]);
+});
 
 test('custom roles, aliases, filters and nonnumeric IDs work without a game profile',()=>{
   const doc=library();
