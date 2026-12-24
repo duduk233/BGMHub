@@ -1,5 +1,26 @@
 'use strict';
 
+const battleExample={phases:[
+  {ms:15000,prefer:['紧张','压迫','推进']},
+  {ms:10000,prefer:['坚定','开阔','激昂','铜管']},
+  {ms:15000,prefer:['热血','激昂','推进','打击'],energy:'2'},
+  {ms:10000,prefer:['平静','治愈','温柔','开阔'],energy:'0'}
+],crossfade_ms:800};
+
+// Only editable criteria belong in a URL, never audio paths, catalog data or model prose.
+function timelineHash({phases,crossfade_ms=0,tracks='different',query=''}){
+  const steps=phases.map(p=>{
+    const out={ms:p.ms};
+    for(const k of ['must','prefer','exclude','energy'])if(p[k]?.length)out[k]=p[k];
+    for(const k of ['bgm_id','at_ms'])if(p[k]!=null)out[k]=p[k];
+    return out;
+  });
+  const text=JSON.stringify({phases:steps,crossfade_ms,...(tracks==='any'?{tracks}:{}),...(query?{query}:{})});
+  if(text===JSON.stringify(battleExample))return '#mix=rescue';
+  const hash='#mix='+encodeURIComponent(text);
+  return hash.length<=24000?hash:null;
+}
+
 // A fade consumes extra source material from the outgoing track, never timeline time.
 function stitch(api,tracks,{phases,crossfade_ms:fade=0,tracks:mode='different',query=''},describe){
   if(!Array.isArray(phases)||phases.length<2||phases.length>6)throw Error('拼接需要 2–6 个阶段');
@@ -77,7 +98,9 @@ function stitch(api,tracks,{phases,crossfade_ms:fade=0,tracks:mode='different',q
     }
     end=start;
   }
+  const hash=timelineHash({phases,crossfade_ms:fade,tracks:mode,query});
   return {format:'bgmhub-stitch-1',duration_ms,crossfade_ms:fade,tracks:mode,clips,joins,
+    mix_url:hash?'https://bgm.070077.xyz/'+hash:null,
     uncertain:paths[0].pending>0,needsReview:clips.some(c=>c.needsReview)||joins.some(j=>j.review)};
 }
 function describeClip(api,tracks,h,link){
@@ -88,4 +111,4 @@ function describeClip(api,tracks,h,link){
     score:h.score,uncertain:h.uncertain,needsReview:h.needsReview,stages:h.stages,turns:h.turns,
     joins:h.joins,edge:d.edge,cue:h.cue,total_segments:t.segments.length,segments:pieces};
 }
-if(typeof module!=='undefined')module.exports={stitch,describeClip};
+if(typeof module!=='undefined')module.exports={stitch,describeClip,battleExample,timelineHash};

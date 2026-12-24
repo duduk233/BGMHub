@@ -28,6 +28,7 @@ examples/view.js
 find.js
 index_local.py
 integrations/README.md
+integrations/cli.js
 integrations/client.js
 integrations/cordis.patch.yml
 integrations/dsh.mjs
@@ -62,6 +63,7 @@ scripts/check_browser.py
 scripts/check_package.py
 scripts/public-files.txt
 scripts/release.py
+scripts/skill_site.py
 skills/bgmhub-miliastra/SKILL.md
 skills/bgmhub/SKILL.md
 tests/test_cli.js

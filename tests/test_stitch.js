@@ -39,7 +39,8 @@ test('timeline, source handles and seam diagnostics preserve requested cut times
     assert.equal(plan.joins[0].at_ms,10000);
     assert.equal(plan.joins[0].delta_lu,-8);
     assert.deepEqual(plan.joins[0].suggestion,{lower_clip:1,by_db:4});
-    assert.equal(plan.clips[0].url,`https://bgmhub.pages.dev/#clip=100,3000,${13000+fade}`);
+    assert.equal(plan.clips[0].url,`https://bgm.070077.xyz/#clip=100,3000,${13000+fade}`);
+    assert.deepEqual(JSON.parse(decodeURIComponent(plan.mix_url.split('#mix=')[1])),{phases,crossfade_ms:fade});
   }
 });
 

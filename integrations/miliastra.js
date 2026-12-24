@@ -4,9 +4,9 @@ const {readFile}=require('node:fs/promises');
 const {prepare}=require('../libraries/miliastra/adapter.js');
 const {stitch,describeClip}=require('./stitch.js');
 const scenes=[...require('../libraries/miliastra/queries.json'),require('../libraries/miliastra/rescue.json')];
-const site='https://bgmhub.pages.dev/';
+const site='https://bgm.070077.xyz/';
 const catalog='catalog-7.3-v1.json';
-const mirror='https://4687ecd1.bgmhub.pages.dev/';
+const mirror='https://bgmhub.pages.dev/';
 const digest='63391ce6a40052be92d3bb3b3080d472e170e6365a091d55319e5ae82da01ba0';
 const routing='多个剧情阶段默认用 bgmhub_stitch，可跨曲选段，无需用户说“拼接”。“找歌”“一条配乐”不要求同一首连续播放。单阶段、指定预设或明确要求同曲连续时用 bgmhub_search。';
 const instructions='先用 bgmhub_schema 确认标签。'+routing+
@@ -28,6 +28,7 @@ const tools=[
     phases:{type:'array',items:phase,minItems:1,maxItems:6,description:'1–6 个阶段，例如 [{"ms":10000,"prefer":["紧张"]},{"ms":8000,"prefer":["平静"],"energy":"0"}]；must/exclude 仅用于硬条件。'},
     scene:{type:'integer',minimum:1,maximum:21,description:'预设编号 1–21，与 phases 互斥'},
     query:{type:'string',maxLength:120,description:'限定曲名、ID 或专辑；剧情用 phases 表达'},
+    ranking:{type:'string',enum:['emotion'],description:'情绪与转折优先，自定义阶段默认启用'},
     cue_ms:{type:'integer',minimum:0,description:'距演出开始的目标响度峰毫秒数'},
     shape:{type:'string',enum:['rise','fall','soft','steady'],description:'首尾响度：rise、fall、soft 或 steady'},
     limit:{type:'integer',minimum:1,maximum:5,description:'返回 1–5 条，默认 3 条'}
@@ -82,7 +83,7 @@ async function load(){
     const data=await readFile(process.env.BGMHUB_INDEX).catch(()=>{throw Error('无法读取本地索引，请检查 BGMHUB_INDEX 路径与权限')});
     return decode(data);
   }
-  // Retry transport failures once on the pinned release deployment. Never retry a bad digest.
+  // Retry transport failures once on Pages. Never retry a bad digest.
   const bytes=await download(site).catch(()=>download(mirror)).catch(()=>{
     throw Error('无法载入公开索引，请检查网络后重试，或通过 BGMHUB_INDEX 指定离线索引');
   });

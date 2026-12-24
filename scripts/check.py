@@ -6,6 +6,7 @@ import subprocess
 import sys
 from pathlib import Path, PurePosixPath
 from urllib.parse import unquote, urlsplit
+from skill_site import skill_files
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / 'scripts/public-files.txt'
@@ -59,6 +60,8 @@ def main():
     parser.add_argument('--tracked', action='store_true', help='require exact agreement with the Git index')
     args = parser.parse_args()
     sources = public_sources()
+    if skill_files()['SKILL.md'].encode() != sources['skills/bgmhub-miliastra/SKILL.md']:
+        raise ValueError('Website and npm Skill differ')
     version = sources['VERSION'].decode('ascii').strip()
     package = json.loads(sources['package.json'])
     if package['version'] != version or not sources['CHANGELOG.md'].decode().startswith(f'# 更新记录\n\n## {version} '):

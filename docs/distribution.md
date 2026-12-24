@@ -26,6 +26,10 @@ python -X utf8 scripts/check_package.py
 
 发布前核对 `VERSION`、更新记录和 Git 标签。检查文件内容、示例截图和第三方权利。确认两次独立构建校验值一致后，将 ZIP、插件 TGZ、校验文件和从 ZIP 中提取的 `examples/demo.html`（命名为 `BGMHub-demo.html`）一同附到 Release。清单只能控制文件路径，无法替代内容审查。
 
+### 通过域名分发 Skill
+
+`python -X utf8 scripts/skill_site.py dist/skill-site` 在新目录中生成 `SKILL.md` 和 `.well-known/agent-skills/index.json`（Agent Skills Discovery 0.2.0）。索引记录 Markdown 的 SHA-256，部署时保留隐藏目录和 LF 换行。确认 `SKILL.md` 固定的 npm 版本已可用，再把两份文件部署到 `https://bgm.070077.xyz/` 根目录。用 `npx skills add https://bgm.070077.xyz --list` 确认发现，再在空项目安装并试跑示例。
+
 ### 发布到 npm
 
 1. npm Trusted Publisher 指向 `duduk233/BGMHub` 的 `publish.yml`，允许 `npm publish`，环境名留空。无需在仓库保存 npm 令牌，也无需单独授权 `npm dist-tag`。

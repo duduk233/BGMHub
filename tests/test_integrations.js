@@ -5,6 +5,8 @@ const {readFileSync}=require('node:fs');
 const {spawnSync}=require('node:child_process');
 const {runInNewContext}=require('node:vm');
 const {dispatch}=require('../integrations/mcp.js');
+const {run}=require('../integrations/cli.js');
+const {battleExample,timelineHash}=require('../integrations/stitch.js');
 const {createService,decode,tools}=require('../integrations/miliastra.js');
 
 function example(){
@@ -12,6 +14,44 @@ function example(){
   doc.tracks.forEach((t,i)=>{t.bgm_id=100+i});
   return doc;
 }
+
+test('standalone CLI shares native tool results and brief retains timeline links and evidence flags',async()=>{
+  const call=createService(example);
+  const cli=async(...args)=>{
+    const lines=[];await run(args,call,line=>lines.push(line));assert.equal(lines.length,1);
+    return JSON.parse(lines[0]);
+  };
+  assert.equal((await cli('schema')).tracks,3);
+  assert.equal((await cli('segments','100')).segments.length,3);
+  const path=require.resolve('../examples/stitch.json');
+  const doc=require(path);
+  const full=await cli('stitch',path);
+  assert.deepEqual(full,JSON.parse(JSON.stringify(await call('bgmhub_stitch',doc))));
+  const short=await cli('stitch',path,'--brief');
+  assert.equal(short.mix_url,full.mix_url);
+  assert.deepEqual(short.clips[0].segments,full.clips[0].segments.map(x=>x.number));
+  assert.equal(short.clips[0].uncertain,full.clips[0].uncertain);
+  assert.deepEqual(short.joins,full.joins);
+  const search=await cli('search',require.resolve('../examples/query.json'),'--brief');
+  assert.equal(search.candidates[0].bgm_id,100);
+  assert.equal(search.candidates[2].uncertain,true);
+  for(const bad of [['segments','0'],['search'],['schema','extra'],['stitch',path,'--bogus']])
+    await assert.rejects(cli(...bad),/命令或参数/);
+});
+
+test('CLI accepts UTF-8 stdin and returns validation errors before reading the catalog',()=>{
+  const cmd=require.resolve('../integrations/mcp.js');
+  for(const [input,reason] of [['{',/UTF-8 JSON/],['\uFEFF{"phases":[]}',/phases/],['{"scene":21}',/本地索引/]]){
+    const r=spawnSync(process.execPath,[cmd,'search','-'],{encoding:'utf8',input,env:{...process.env,BGMHUB_INDEX:'missing-index.json'}});
+    assert.equal(r.status,1);assert.equal(r.stdout,'');assert.match(r.stderr,reason);
+  }
+});
+
+test('links encode only editable conditions; preserve zero starts and explicit same-track cuts',()=>{
+  const args={tracks:'any',crossfade_ms:633,phases:[{ms:2345,bgm_id:101,at_ms:0},{ms:2000,bgm_id:101}]};
+  assert.deepEqual(JSON.parse(decodeURIComponent(timelineHash({...args,localFile:'private'}).slice(5))),args);
+  assert.equal(timelineHash(battleExample),'#mix=rescue');
+});
 
 test('one catalog load, cue bounds, full segment times and no leaking raw rows',async()=>{
   let calls=0;
@@ -22,7 +62,7 @@ test('one catalog load, cue bounds, full segment times and no leaking raw rows',
   assert.equal(s.scenes.length,21);
   assert.equal(t.segments.length,3);
   assert.equal(t.segments[2].end_ms,24000);
-  assert.equal(h.candidates[0].url,'https://bgmhub.pages.dev/#clip=100,3000,21000');
+  assert.equal(h.candidates[0].url,'https://bgm.070077.xyz/#clip=100,3000,21000');
   assert.deepEqual(h.candidates[0].segments.map(x=>x.number),[2,3]);
   assert.equal(h.candidates[2].uncertain,true);
   assert.ok(!JSON.stringify(h).includes('source_file'));
@@ -77,6 +117,8 @@ test('DSH skill registration and version come from the distributed package',asyn
   assert.match(instructions,/多个剧情阶段默认用 bgmhub_stitch/);
   assert.match(tools.find(t=>t.name==='bgmhub_search').description,/默认用 bgmhub_stitch/);
   const query=JSON.parse(data.content.match(/```json\s+([\s\S]*?)```/)[1]);
+  assert.deepEqual(query,battleExample);
+  for(const command of ['schema','search','segments','stitch'])assert.ok(data.content.includes(`@${require('../package.json').version} ${command}`));
   assert.deepEqual(query.phases.map(p=>p.ms),[15000,10000,15000,10000]);
   assert.equal(query.phases[2].energy,'2');
   assert.equal(require('../package.json').version,readFileSync(require.resolve('../VERSION'),'utf8').trim());

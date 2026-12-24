@@ -86,7 +86,7 @@ window.__ModuleLoader__.load({
       const player=usePlayer(a,b,`https://oss.070077.xyz/bgm/${id}.mp3`);
       const {position,playing,error,toggle,open}=player;
       const label=(error?'重试 ':playing?'暂停 ':position>=b?'重新播放 ':'试听 ')+title;
-      const url=`https://bgmhub.pages.dev/#clip=${id},${a},${b}`;
+      const url=`https://bgm.070077.xyz/#clip=${id},${a},${b}`;
       const inside=segments.filter(p=>valid(p)&&p.start_ms<b&&p.end_ms>a);
       return h('section',{style:{borderRadius:18,background:'#f1f6ff',padding:'13px 16px',color:'#192e4b',fontSize:13,lineHeight:1.5}},
         h('div',{style:line},

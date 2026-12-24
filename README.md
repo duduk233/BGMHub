@@ -8,7 +8,13 @@
 
 ## 在 AI 助手里跨曲拼接
 
-在 **DeepSeek Harness（DSH）**、**OpenCode** 或其他支持 MCP 的应用里，直接描述演出：
+**Skill + CLI**：在支持 Agent Skills 和终端命令的助手中，用 Node.js 22+ 安装一次。无需配置 MCP 或准备本地曲库。
+
+```sh
+npx skills add https://bgm.070077.xyz
+```
+
+助手按需调用 CLI，读取公开标注，在本机选曲。也可以使用 [DSH 插件或 MCP](https://github.com/duduk233/BGMHub/blob/main/integrations/README.md)。接入后直接描述演出：
 
 > 千星奇域找歌。前 15 秒危机逼近，15–25 秒支援到达，25–40 秒激烈战斗，40–50 秒归于安宁，充满希望。
 
@@ -29,13 +35,21 @@
 
 **DSH** 在对话里显示音乐卡片，可逐段试听、保存剪辑方案。选择已授权的本地原曲后，能连听整段、跳到切点并下载 WAV。**MCP** 返回同一份时间线和原曲链接，可用本地 CLI 与 FFmpeg 导出。自然语言由宿主模型理解，无需额外的模型密钥。
 
-### 安装插件
-
-DSH 桌面版在插件安装框输入 `dsh-plugin-bgmhub-miliastra@1.1.1`。DSH Web 或 OpenCode 用户安装 Node.js 22+，按应用选一条命令：
+### 试跑 CLI
 
 ```sh
-dsh plugin --profile web add dsh-plugin-bgmhub-miliastra@1.1.1
-opencode mcp add bgmhub -- npx -y dsh-plugin-bgmhub-miliastra@1.1.1
+npx -y dsh-plugin-bgmhub-miliastra@1.2.0 stitch --example --brief
+```
+
+输出这条 50 秒方案的 `mix_url`、每段原曲链接和接缝建议。可直接查看 [SKILL.md](https://bgm.070077.xyz/SKILL.md)，也可以用 `npx skills add duduk233/BGMHub --skill bgmhub-miliastra` 从 GitHub 安装同一份 Skill。
+
+### DSH 插件与 MCP（可选）
+
+DSH 桌面版在插件安装框输入 `dsh-plugin-bgmhub-miliastra@1.2.0`。DSH Web 或 OpenCode 用户安装 Node.js 22+，按应用选一条命令：
+
+```sh
+dsh plugin --profile web add dsh-plugin-bgmhub-miliastra@1.2.0
+opencode mcp add bgmhub -- npx -y dsh-plugin-bgmhub-miliastra@1.2.0
 ```
 
 [安装、参数和 WAV 导出示例](https://github.com/duduk233/BGMHub/blob/main/integrations/README.md) · [选曲 Skill](https://github.com/duduk233/BGMHub/blob/main/skills/bgmhub-miliastra/SKILL.md)

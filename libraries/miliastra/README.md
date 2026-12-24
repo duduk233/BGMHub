@@ -1,6 +1,6 @@
 # 千星奇域 7.3 适配器
 
-[在线检索](https://bgmhub.pages.dev/)或使用 [DSH / OpenCode](../../integrations/README.md) 即可查询公开标注。下文供已有 7.3 索引的开发者使用。包中没有游戏音频、真实索引或游戏资源提取工具。只有音乐目录时，请用[普通建库](../../docs/usage.md)。
+[在线检索](https://bgm.070077.xyz/)或使用 [Skill + CLI、DSH 或 MCP](../../integrations/README.md) 即可查询公开标注。下文供已有 7.3 索引的开发者使用。包中没有游戏音频、真实索引或游戏资源提取工具。只有音乐目录时，请用[普通建库](../../docs/usage.md)。
 
 在 BGMHub 根目录执行下面的命令，用实际文件路径替换 `path/to/library.json`：
 

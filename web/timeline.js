@@ -1,11 +1,13 @@
 /* The public Miliastra page uses the same search and PCM mixer as the chat card. */
 'use strict';
-const battleExample={phases:[
-  {ms:15000,prefer:['紧张','压迫','推进']},
-  {ms:10000,prefer:['坚定','开阔','激昂','铜管']},
-  {ms:15000,prefer:['热血','激昂','推进','打击'],energy:'2'},
-  {ms:10000,prefer:['平静','治愈','温柔','开阔'],energy:'0'}
-],crossfade_ms:800};
+// Track constraints follow the edited phase when another phase is removed.
+let pins=new WeakMap(),allowSame=false;
+function setTimelineConstraints(data){
+  pins=new WeakMap();allowSame=data?.tracks==='any';
+  data?.phases.forEach(({bgm_id,at_ms},i)=>{
+    if(bgm_id)pins.set(phases[i],at_ms==null?{bgm_id}:{bgm_id,at_ms});
+  });
+}
 
 function editPhases(){
   sheet(true);
@@ -37,33 +39,48 @@ function openTimeline(hash){
   // Links carry editable criteria only. Never trust source ranges, titles or URLs in a link.
   if(hash.length>24000)throw Error('拼接链接太长。');
   const data=hash==='#mix=rescue'?battleExample:JSON.parse(decodeURIComponent(hash.slice(5)));
-  const {phases:steps,crossfade_ms:fade,query=''}=data;
+  const {phases:steps,crossfade_ms:fade,query='',tracks='different'}=data;
   if(!Array.isArray(steps)||steps.length<2||steps.length>6||typeof query!=='string'||query.length>120||
-      ![...$('fade').options].some(o=>Number(o.value)===fade))throw Error('请检查拼接阶段和淡化时间。');
-  const input=libraryLinks.form({phases:steps,query});
+      !['any','different'].includes(tracks)||!Number.isSafeInteger(fade)||fade<0||fade>5000)
+    throw Error('请检查拼接阶段和淡化时间。');
+  const editable=steps.map(({bgm_id,at_ms,...phase})=>{
+    if((bgm_id!==undefined&&(!Number.isSafeInteger(bgm_id)||!byId.has(bgm_id)))||
+       (at_ms!==undefined&&(!bgm_id||!Number.isSafeInteger(at_ms)||at_ms<0)))throw Error('请检查指定曲目和起点。');
+    return phase;
+  });
+  const input=libraryLinks.form({phases:editable,query});
+  $('fade').querySelector('[data-custom]')?.remove();
+  if(![...$('fade').options].some(o=>Number(o.value)===fade)){
+    const custom=new Option(sec(fade)+' 秒',String(fade));custom.dataset.custom='';$('fade').add(custom);
+  }
   $('fade').value=String(fade);
-  apply(input,false,true);
+  apply(input,false,true,data);
 }
 function searchTimeline(){
   const query=$('q').value.trim();
   const steps=phases.map(p=>{
     const out={ms:p.ms};
     for(const key of ['must','prefer','exclude','energy'])if(p[key]?.length)out[key]=p[key];
-    return out;
+    return {...out,...pins.get(p)};
   });
-  const args={phases:steps,crossfade_ms:Number($('fade').value),...(query?{query}:{})};
+  const args={phases:steps,crossfade_ms:Number($('fade').value),...(query?{query}:{}),...(allowSame?{tracks:'any'}:{})};
   request={...args,cue_ms:null};
   $('matches').textContent='拼接方案';
-  const example=JSON.stringify(args)===JSON.stringify(battleExample);
-  $('battle').setAttribute('aria-pressed',String(example));
+  const hash=timelineHash(args);
+  $('battle').setAttribute('aria-pressed',String(hash==='#mix=rescue'));
   const scene=libraryLinks.identify({phases,query});
   if(scene)$('scene').value=String(scene.number);
   for(const [button,key] of shortcuts){
     button.setAttribute('aria-pressed',String(!query&&JSON.stringify(JSON.parse(key).phases)===JSON.stringify(phases)));
   }
   revealPreset();
-  const hash=example?'#mix=rescue':'#mix='+encodeURIComponent(JSON.stringify(args));
-  updateLocation(phases.length>=2&&hash.length<=24000&&query.length<=120?hash:'');
+  updateLocation(phases.length>=2&&hash&&query.length<=120?hash:'');
+  const fixed=steps.flatMap((p,i)=>p.bgm_id?[`阶段 ${i+1}：${p.bgm_id}${p.at_ms==null?'':' @ '+time(p.at_ms)}`]:[]);
+  if(allowSame)fixed.push('允许同曲剪接');
+  if(fixed.length){
+    el($('sceneInfo'),'span',fixed.join(' · '));
+    btn($('sceneInfo'),'恢复相邻换曲并解除指定',()=>{setTimelineConstraints(null);search()},'flat');
+  }
   if(phases.length<2){
     const box=el($('cards'),'div','当前只有一个阶段。添加下一阶段，分别设置时长和情绪。','empty');
     btn(box,'添加第二阶段',()=>{$('new').click();editPhases()},'tonal');
@@ -72,7 +89,7 @@ function searchTimeline(){
   try{
     if(!$('sec').checkValidity())throw Error('请检查阶段时长。');
     if(query.length>120)throw Error('搜索词最多 120 个字符。');
-    const link=(id,h)=>`https://bgmhub.pages.dev/#clip=${id},${h.start_ms},${h.end_ms}`;
+    const link=(id,h)=>`https://bgm.070077.xyz/#clip=${id},${h.start_ms},${h.end_ms}`;
     const plan={catalog:doc.info.catalog,clock:doc.info.clock,human_validated:false,
       ...stitch(api,byId,args,h=>describeClip(api,byId,h,link))};
     el($('matches'),'small',`${plan.clips.length} 阶段 · ${sec(plan.duration_ms)} 秒`);

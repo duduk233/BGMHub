@@ -108,9 +108,10 @@ document.addEventListener('keydown',e=>{
 });
 if(api.sourceFields.includes('category'))for(const cat of [...new Set(doc.tracks.map(t=>t.source?.category).filter(Boolean))].sort())el($('category'),'option',cat).value=cat;
 $('category').parentElement.hidden=$('category').options.length===1;
-function apply(input,keepLocation=false,cross=false){
+function apply(input,keepLocation=false,cross=false,constraints=null){
   const req=libraryLinks.form(input);phases=req.phases;index=0;mode='prefer';
   mixing=cross;
+  if(timelineEnabled)setTimelineConstraints(constraints);
   $('ranking').value=req.ranking??'';
   $('q').value=req.query;$('at').value=req.at_ms==null?'':sec(req.at_ms);$('category').value=req.source.category??'';
   $('per').value=String(req.perTrack);$('cue').value=req.cue_ms==null?'':sec(req.cue_ms);$('shape').value=req.shape;

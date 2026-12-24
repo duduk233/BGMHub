@@ -90,6 +90,11 @@ def timeline_fixture():
       expect(!$('timeline')&&phases.length===4&&!$('advanced').hidden,'continuous mode');
       openTimeline(hash);
       expect(cuts()==='15000,10000,15000,10000'&&!active,'share direct cuts without autoplay');
+      const fixed={tracks:'any',crossfade_ms:633,phases:[{ms:1000,bgm_id:101,at_ms:0},{ms:2000,bgm_id:101,at_ms:3000}]};
+      openTimeline(timelineHash(fixed));
+      expect(location.hash===timelineHash(fixed)&&cuts()==='1633,2000','pinned link and custom fade');
+      expect([...document.querySelectorAll('#cards .track .listen')].map(b=>b.dataset.start).join(',')==='0,3000','source positions');
+      openTimeline(hash);
       $('q').value='101';search();
       expect(!$('timeline')&&$('cards').textContent.includes('相邻换曲'),'restricted tracks');
       $('reset').click();$('new').click();
