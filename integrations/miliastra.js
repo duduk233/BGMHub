@@ -75,9 +75,14 @@ async function download(origin){
   return Buffer.concat(chunks);
 }
 async function load(){
-  if(process.env.BGMHUB_INDEX)return decode(await readFile(process.env.BGMHUB_INDEX));
+  if(process.env.BGMHUB_INDEX){
+    const data=await readFile(process.env.BGMHUB_INDEX).catch(()=>{throw Error('无法读取本地索引，请检查 BGMHUB_INDEX 路径与权限')});
+    return decode(data);
+  }
   // Retry transport failures once on the pinned release deployment. Never retry a bad digest.
-  const bytes=await download(site).catch(()=>download(mirror));
+  const bytes=await download(site).catch(()=>download(mirror)).catch(()=>{
+    throw Error('无法载入公开索引，请检查网络后重试，或通过 BGMHUB_INDEX 指定离线索引');
+  });
   return decode(bytes);
 }
 

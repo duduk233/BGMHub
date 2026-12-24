@@ -4,14 +4,18 @@
 
 ## 开发环境
 
-Python 3.10+、Node.js 22+，无需安装 pip 或 npm 依赖。只有真实音频建库需要 FFmpeg。所有命令均从项目根目录执行。
+Python 3.10+、Node.js 22+，无需安装 pip 或 npm 依赖。音频建库和 WAV 导出使用 FFmpeg；缺少它时本地会跳过静音导出用例。所有命令均从项目根目录执行。
 
 ```sh
 python -X utf8 scripts/check.py
+python -X utf8 scripts/check_browser.py
 python -X utf8 scripts/release.py
+python -X utf8 scripts/check_package.py
 ```
 
 `check.py` 检查发布清单、文档链接、JS 语法和两套自动测试。暂存改动后再加 `--tracked`，核对 Git 中的文件与发布清单完全相符。直接运行 `python -X utf8 -m unittest discover -s tests` 或 `node --test tests/test_core.js tests/test_cli.js` 可缩小排查范围。
+
+`npm test` 运行全部 Node 测试。浏览器检查需要支持 `--dump-dom` 的 Chrome 或 Chromium，可用 `CHROME_BIN` 指定路径。也可运行 `python -X utf8 scripts/check_browser.py --fixture check.html`，浏览器打开生成的文件，在控制台检查 `document.body.dataset.check` 是否为 `passed`。检查仅使用虚构索引和模拟媒体时钟。`check_package.py` 会检查 TGZ 内容并启动包内的 MCP，整个过程不发布到 npm。
 
 ## 提交前
 

@@ -1,9 +1,15 @@
 {
   "name": "dsh-plugin-bgmhub-miliastra",
-  "version": "0.3.0",
+  "version": "1.0.0",
   "description": "千星奇域 7.3 自然语言选曲、跨曲拼接与本地 WAV 导出 · DeepSeek Harness / OpenCode MCP",
   "keywords": ["dsh-plugin", "miliastra", "opencode", "mcp", "bgm", "audio-editing"],
   "homepage": "https://github.com/duduk233/BGMHub/tree/main/integrations",
+  "bugs": {"url":"https://github.com/duduk233/BGMHub/issues"},
+  "scripts": {
+    "test": "node --test tests/test_cli.js tests/test_core.js tests/test_integrations.js tests/test_stitch.js tests/test_transport.js",
+    "check": "python -X utf8 scripts/check.py",
+    "release:check": "python -X utf8 scripts/check_package.py"
+  },
   "publishConfig": {"access": "public", "registry": "https://registry.npmjs.org/"},
   "license": "MIT",
   "repository": {"type":"git","url":"git+https://github.com/duduk233/BGMHub.git"},
@@ -17,7 +23,22 @@
     "./package.json": "./package.json"
   },
   "bin": {"bgmhub-miliastra": "integrations/mcp.js"},
-  "files": ["core/search.js", "libraries/miliastra/adapter.js", "libraries/miliastra/queries.json", "libraries/miliastra/rescue.json", "integrations/README.md", "integrations/client.js", "integrations/cordis.patch.yml", "integrations/dsh.mjs", "integrations/mcp.js", "integrations/miliastra.js", "integrations/render.js", "integrations/skill.mjs", "integrations/stitch.js", "skills/bgmhub-miliastra/SKILL.md"],
+  "files": [
+    "core/search.js",
+    "libraries/miliastra/adapter.js",
+    "libraries/miliastra/queries.json",
+    "libraries/miliastra/rescue.json",
+    "integrations/README.md",
+    "integrations/client.js",
+    "integrations/cordis.patch.yml",
+    "integrations/dsh.mjs",
+    "integrations/mcp.js",
+    "integrations/miliastra.js",
+    "integrations/render.js",
+    "integrations/skill.mjs",
+    "integrations/stitch.js",
+    "skills/bgmhub-miliastra/SKILL.md"
+  ],
   "dsh": {
     "bundle": {"patch": "./integrations/cordis.patch.yml"},
     "client": {"platform": "web", "inject": ["@deepseek-ai/dsh-client-ui-tool"]}

@@ -26,6 +26,8 @@
   <symbol id="time-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
   <symbol id="mark" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-5-7 5Z"/></symbol>
   <symbol id="segments-icon" viewBox="0 0 24 24"><path d="M2 6v12M22 6v12M10 6v12M6 10v4M14 9v6M18 11v2"/></symbol>
+  <symbol id="speaker" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8M19 5q7 7 0 14"/></symbol>
+  <symbol id="muted" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 9l6 6m0-6-6 6"/></symbol>
 </svg>
 <header class="wrap">
   <div class="brand"><svg aria-hidden="true"><use href="#wave"/></svg><div><h1>BGMHub</h1><small id="collection" hidden></small></div><small id="stats"></small></div>
@@ -77,10 +79,22 @@
   <p>偏好影响排序。必须项需覆盖阶段时长的 80%，排除项只要听出一次就会剔除。</p>
   <p>书签在此浏览器保存选段时间。导出依据可一并保留筛选条件。</p>
   <p>/ 搜索　Esc 收起筛选或停止试听</p>
+  <p id="shortcuts">空格暂停或继续。进度条上用左右键调整 1 秒，Home 回到片段开头。</p>
   <form method="dialog"><button class="flat">知道了</button></form>
 </dialog>
 <div id="toast" role="status" hidden></div>
-<div class="dock" id="dock" hidden><div class="wrap"><div><strong id="now"></strong><p class="note" id="clock"></p></div><audio controls id="audio" preload="none"></audio><button id="stop" class="icon" aria-label="关闭播放器"><svg><use href="#close"/></svg></button></div></div>
+<section class="dock" id="dock" aria-label="片段播放器" hidden><div class="wrap">
+  <button id="togglePlay" class="icon primary" aria-label="播放"></button>
+  <div class="now-playing"><strong id="now"></strong><div class="note" id="sourceRange"></div></div>
+  <div class="seek-row" id="progress">
+    <span id="clock">0:00</span>
+    <input id="seek" type="range" min="0" value="0" step="1" aria-label="选段进度">
+    <span id="length"></span>
+  </div>
+  <div class="sound"><button id="mute" class="icon" aria-label="静音"></button><input id="volume" type="range" min="0" max="100" value="100" aria-label="音量"></div>
+  <button id="stop" class="icon" aria-label="关闭播放器" title="关闭播放器 (Esc)"><svg><use href="#close"/></svg></button>
+  <p class="note" id="playStatus" role="status"></p>
+</div></section>
 <script>__ENGINE__</script>
 <script>__LINKS__</script>
 <script>__VIEW__</script>

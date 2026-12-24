@@ -28,6 +28,12 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: ${{ matrix.node }}
+      - name: Install FFmpeg for the silent export fixture
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: python -X utf8 scripts/check.py --tracked
+      - name: Check generated web player in Chrome
+        if: runner.os == 'Linux'
+        run: python -X utf8 scripts/check_browser.py
       - run: python -X utf8 scripts/release.py
-      - run: npm pack --ignore-scripts --pack-destination dist
+      - run: python -X utf8 scripts/check_package.py

@@ -30,7 +30,7 @@ window.__ModuleLoader__.load({
           ref.current=null;setPlaying(false);
         }
         function fail(){if(current===player){release();setError(true)}}
-        function finish(){release();setPosition(a)}
+        function finish(){release();setPosition(b)}
         function update(){
           if(current!==player)return;
           const ms=Math.round(audio.currentTime*1000);
@@ -53,7 +53,7 @@ window.__ModuleLoader__.load({
         audio.ontimeupdate=update;audio.onended=finish;audio.onerror=fail;
         audio.preload='none';audio.src=`https://oss.070077.xyz/bgm/${id}.mp3`;
         player.start=ms=>{
-          setError(false);audio.currentTime=ms/1000;
+          setError(false);setPosition(ms);audio.currentTime=ms/1000;
           audio.play().catch(e=>{if(e.name!=='AbortError')fail()});arm();
         };
         return player;
@@ -66,7 +66,9 @@ window.__ModuleLoader__.load({
         setPosition(ms);
         if(ref.current){ref.current.audio.currentTime=ms/1000;ref.current.arm()}
       }
-      const label=(playing?'暂停 ':'试听 ')+title;
+      const label=(error?'重试 ':playing?'暂停 ':position>=b?'重新播放 ':'试听 ')+title;
+      const elapsed=clock(position>=b?b-a:Math.floor((position-a)/1000)*1000);
+      const duration=clock(b-a);
       const url=`https://bgmhub.pages.dev/#clip=${id},${a},${b}`;
       const inside=segments.filter(p=>valid(p)&&p.start_ms<b&&p.end_ms>a);
       return h('section',{style:{borderRadius:18,background:'#f1f6ff',padding:'13px 16px',color:'#192e4b',fontSize:13,lineHeight:1.5}},
@@ -77,9 +79,12 @@ window.__ModuleLoader__.load({
             h('div',{style:{color:'#475970'}},`${id} · ${clock(a)} – ${clock(b)}`,cue.uncertain?' · 待确认':'')),
           h('a',{href:url,target:'_blank',rel:'noreferrer',style:{color:blue,flexShrink:0}},'原曲 ↗')),
         h('div',{style:{...line,marginTop:8}},
-          h('input',{type:'range',min:a,max:b,step:1,value:position,'aria-label':title+' 选段进度',
-            onChange:e=>seek(Number(e.target.value)),style:{accentColor:blue,minWidth:0,flex:1,cursor:'pointer'}}),
-          h('span',{style:{fontVariantNumeric:'tabular-nums'}},`${clock(Math.floor((position-a)/1000)*1000)} / ${clock(b-a)}`)),
+          h('input',{type:'range',min:0,max:b-a,step:1,value:position-a,'aria-label':title+' 选段进度',
+            'aria-valuetext':`${elapsed} / ${duration}`,onChange:e=>seek(a+Number(e.target.value)),
+            onKeyDown:e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){
+              e.preventDefault();seek(Math.min(b,Math.max(a,position+(e.key==='ArrowLeft'?-1000:1000))));
+            }},style:{accentColor:blue,minWidth:0,flex:1,cursor:'pointer',height:28}}),
+          h('span',{style:{fontVariantNumeric:'tabular-nums',whiteSpace:'nowrap'}},`${elapsed} / ${duration}`)),
         error&&h('div',{role:'alert'},'试听失败，请重试或打开原曲。'),
         inside.length>0&&h('details',{style:{marginTop:5}},
           h('summary',{style:{cursor:'pointer',color:blue}},`AI 听感 · ${inside.length} 段`),

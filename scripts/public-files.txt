@@ -21,6 +21,7 @@ docs/usage.md
 examples/library.json
 examples/query.json
 examples/sidecar.json
+examples/stitch.json
 examples/view.js
 find.js
 index_local.py
@@ -55,6 +56,8 @@ playbook/steps/07-retrieval.md
 playbook/steps/08-acceptance.md
 playbook/templates/listening-prompt.md
 scripts/check.py
+scripts/check_browser.py
+scripts/check_package.py
 scripts/public-files.txt
 scripts/release.py
 skills/bgmhub-miliastra/SKILL.md
@@ -64,8 +67,10 @@ tests/test_core.js
 tests/test_integrations.js
 tests/test_local.py
 tests/test_stitch.js
+tests/test_transport.js
 web/library.html
 web/player.css
 web/player.js
 web/render.py
 web/scene_links.js
+web/transport.js

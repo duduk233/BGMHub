@@ -59,6 +59,14 @@ def main():
     parser.add_argument('--tracked', action='store_true', help='require exact agreement with the Git index')
     args = parser.parse_args()
     sources = public_sources()
+    version = sources['VERSION'].decode('ascii').strip()
+    package = json.loads(sources['package.json'])
+    if package['version'] != version or not sources['CHANGELOG.md'].decode().startswith(f'# 更新记录\n\n## {version} '):
+        raise ValueError('VERSION, package.json and CHANGELOG must agree')
+    for name in ['README.md', 'integrations/README.md', 'skills/bgmhub-miliastra/SKILL.md']:
+        pins = re.findall(re.escape(package['name']) + r'@([\d.]+)', sources[name].decode())
+        if set(pins) != {version}:
+            raise ValueError(f'Incorrect npm version in {name}')
     if args.tracked:
         index = subprocess.check_output(['git', 'ls-files', '-z'], cwd=ROOT)
         tracked = set(index.decode('utf8').split('\0')) - {''}
@@ -69,6 +77,8 @@ def main():
         if name.endswith(('.js','.mjs')):
             subprocess.run(['node', '--check', name], cwd=ROOT, check=True)
     tests = [n for n in sources if n.startswith('tests/test_') and n.endswith('.js')]
+    if set(package['scripts']['test'].split()[2:]) != set(tests):
+        raise ValueError('npm test must cover all public Node tests')
     subprocess.run(['node', '--test', *tests], cwd=ROOT, check=True)
     subprocess.run([sys.executable, '-X', 'utf8', '-m', 'unittest', 'discover', '-s', 'tests'],
                    cwd=ROOT, check=True)

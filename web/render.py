@@ -30,7 +30,7 @@ def template_source(profile):
         view=view.replace(f'__{name}__',inline(json.loads(text(profile/(name.lower()+'.json')))))
     return (text(WEB/'library.html').replace('__LICENSE__',text(HUB/'LICENSE'))
             .replace('__STYLE__',text(WEB/'player.css'))
-            .replace('__PLAYER__',text(WEB/'player.js')).replace('__VIEW__',view))
+            .replace('__PLAYER__',text(WEB/'transport.js')+'\n'+text(WEB/'player.js')).replace('__VIEW__',view))
 
 
 def render(doc,profile,examples=None,*,audio_prefix=None):

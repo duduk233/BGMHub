@@ -19,12 +19,14 @@ BGMHub 在同一仓库维护通用功能和适配器。实际曲库始终放在�
 ```sh
 python -X utf8 scripts/check.py --tracked
 python -X utf8 scripts/release.py
-npm pack --ignore-scripts --pack-destination dist
+python -X utf8 scripts/check_package.py
 ```
 
 `dist/` 下生成版本化 ZIP 和同名 `.sha256`。脚本仅收录清单中的相对路径，额外生成一份 `examples/demo.html`。文件按固定顺序、固定时间戳和 LF 换行写入。脚本在干净目录解压并重新运行公开检查，完成后才写入输出目录。脚本不创建远程仓库、不上传、不打 Git 标签。
 
 发布前核对 `VERSION`、更新记录和 Git 标签。检查文件内容、示例截图和第三方权利。确认两次独立构建校验值一致后，将 ZIP、插件 TGZ、校验文件和从 ZIP 中提取的 `examples/demo.html`（命名为 `BGMHub-demo.html`）一同附到 Release。清单只能控制文件路径，无法替代内容审查。
+
+`check_package.py` 将 npm 打包结果与源文件逐字节比对，并在临时目录检查版本号和 MCP 工具发现。使用审核过的 TGZ 执行 `npm publish 路径.tgz --access public --ignore-scripts`。发布后核对注册表的 `dist.integrity`、`latest` 和 GitHub Release 的 SHA-256；登录与发布授权分别处理，凭据留在仓库之外。
 
 ## 公开验证与维护者验证
 

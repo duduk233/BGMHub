@@ -1,0 +1,7 @@
+{
+  "phases": [
+    {"ms": 10000, "prefer": ["紧张"]},
+    {"ms": 8000, "prefer": ["平静"]}
+  ],
+  "crossfade_ms": 600
+}

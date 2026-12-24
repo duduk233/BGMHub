@@ -27,4 +27,4 @@ description: 按剧情、时长和情绪转折查找千星奇域 7.3 配乐，�
 
 - 2–6 段，默认相邻换曲、直接切换。明确允许同曲剪接时设 `tracks:"any"`。要保留某一段，写入该阶段的 `bgm_id`、`at_ms`，阶段 `ms` 保持不变。禁止擅自放松指定曲目、必须或排除项。
 - 依次列出演出时间、原曲 ID 与起止、衔接建议。淡化从切点开始，前曲额外取尾音，成片仍为 18 秒。`top_tied` 是单段并列数。共同音色和响度相近不能保证和声、节拍自然。
-- DSH 卡片可「保存剪辑方案」。其他宿主按用户要求把工具返回的完整 JSON 保存为 `timeline.bgmhub.json`。若用户要求成片且已授权本地音源目录，执行 `npx -y dsh-plugin-bgmhub-miliastra@0.3.0 render timeline.bgmhub.json "音源目录" output.wav`。先确认本地文件与原曲时间对应；缺音源时只交付方案，说明缺项，不能把方案称作已导出音频。
+- DSH 卡片可「保存剪辑方案」。其他宿主按用户要求把工具返回的完整 JSON 保存为 `timeline.bgmhub.json`。若用户要求成片且已授权本地音源目录，执行 `npx -y dsh-plugin-bgmhub-miliastra@1.0.0 render timeline.bgmhub.json "音源目录" output.wav`。先确认本地文件与原曲时间对应；缺音源时只交付方案，说明缺项，不能把方案称作已导出音频。

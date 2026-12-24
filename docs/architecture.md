@@ -17,6 +17,14 @@
 | [web/](../web/) | 模板、样式和交互；打包时将受信任的适配代码、许可证与转义后的数据写入单个 HTML。`scene_links.js` 负责表单、定位和证据恢复。 |
 | [libraries/](../libraries/) | 曲库标识、来源字段、时间映射、标签扩展与界面定制。普通目录和千星兼容适配分开维护。 |
 | [skills/bgmhub/](../skills/bgmhub/SKILL.md) | 用当前库的 `--schema` 翻译需求，调用本地 CLI。引擎不处理自由文本意图。 |
+| [web/transport.js](../web/transport.js) | 控制单个试听区间的加载、拖动、暂停、结束与释放。界面只处理片内毫秒，媒体元素使用原曲时间。 |
+| [integrations/](../integrations/) | DSH 与 MCP 通过 `miliastra.js` 共用校验和查询。`stitch.js` 生成时间线，`render.js` 只通过本地命令行运行。 |
+
+## 1.x 兼容范围
+
+遵循语义化版本。1.x 保持 `bgmhub_schema`、`bgmhub_search`、`bgmhub_segments` 和 `bgmhub_stitch` 的现有参数及结果字段，保留 `plan`、`render` 的命令行用法和 `#clip=ID,起点,终点` 链接。调用方应允许新增可选字段。排序、文案和曲库可单独更新；需要复现时同时记录软件版本和曲库版本。
+
+`bgmhub-stitch-1` 沿用 0.3.0 的方案格式，时间均为整数毫秒。`clips` 按演出顺序连续覆盖 `[0, duration_ms)`，`timeline_start_ms`、`timeline_end_ms` 表示演出时间，`start_ms`、`end_ms` 表示原曲时间。除末段外，原曲长度等于演出时长加 `crossfade_ms`。`joins` 的 `at_ms` 指下一段开始时间。缺失响度用 `null` 表示。导出端只读取时间与数字曲目 ID，忽略描述、URL 和调音建议。
 
 ## 接入新曲库
 

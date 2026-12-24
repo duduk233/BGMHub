@@ -19,6 +19,16 @@ const run=createService(fixture);
 const phases=[{ms:10000,prefer:['紧张'],bgm_id:100,at_ms:3000},{ms:8000,prefer:['平静'],bgm_id:101,at_ms:9000}];
 const planFor=ms=>run('bgmhub_stitch',{phases,crossfade_ms:ms});
 
+test('documented request generates a renderable timeline; CLI rejects overwrite before network access',async()=>{
+  const plan=await run('bgmhub_stitch',require('../examples/stitch.json'));
+  validatePlan(plan);
+  assert.equal(plan.duration_ms,18000);
+  const existing=require.resolve('../examples/stitch.json');
+  const r=spawnSync(process.execPath,[require.resolve('../integrations/mcp.js'),'plan',existing,existing],
+    {encoding:'utf8',env:{...process.env,BGMHUB_INDEX:'missing-index.json'}});
+  assert.equal(r.status,1);assert.match(r.stderr,/已存在/);
+});
+
 test('timeline, source handles and seam diagnostics preserve requested cut times',async()=>{
   for(const fade of [0,600,2000]){
     const plan=await planFor(fade);

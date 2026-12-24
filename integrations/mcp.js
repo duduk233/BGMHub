@@ -31,8 +31,13 @@ async function main(){
   const [cmd,...args]=process.argv.slice(2);
   if(cmd){
     const fs=require('node:fs');
-    const read=file=>JSON.parse(fs.readFileSync(file,'utf8').replace(/^\uFEFF/,''));
+    const read=file=>{
+      let text;
+      try{text=fs.readFileSync(file,'utf8')}catch{throw Error(`无法读取 ${file}，请核对文件路径和权限`)}
+      try{return JSON.parse(text.replace(/^\uFEFF/,''))}catch{throw Error(`${file} 需要有效的 UTF-8 JSON`)}
+    };
     if(cmd==='plan'&&args.length===2){
+      if(fs.existsSync(args[1]))throw Error(`文件已存在，请选择新的输出文件：${args[1]}`);
       const plan=await call('bgmhub_stitch',read(args[0]));
       fs.writeFileSync(args[1],JSON.stringify(plan,null,2)+'\n',{flag:'wx'});
       console.log(`${plan.clips.length} 段 · ${plan.duration_ms/1000} 秒 · ${args[1]}`);
@@ -42,7 +47,13 @@ async function main(){
       console.log(`${plan.duration_ms/1000} 秒 · ${args[2]}`);
     }else if(cmd==='--version')console.log(version);
     else{
-      console.log('bgmhub-miliastra                MCP stdio\nbgmhub-miliastra plan query.json plan.json\nbgmhub-miliastra render plan.json LOCAL_AUDIO_DIR output.wav');
+      console.log(`BGMHub ${version} · 千星奇域配乐\n\n`+
+        'bgmhub-miliastra                启动 MCP 服务，等待标准输入\n'+
+        'bgmhub-miliastra plan query.json timeline.bgmhub.json\n'+
+        'bgmhub-miliastra render timeline.bgmhub.json LOCAL_AUDIO_DIR output.wav\n\n'+
+        'plan：按 2–6 个阶段生成方案，时间单位为毫秒。\n'+
+        'render：使用本机 FFmpeg 和按曲目 ID 命名的授权音源，保留现有输出文件。\n'+
+        'https://github.com/duduk233/BGMHub/tree/main/integrations');
       if(cmd!=='--help')process.exitCode=1;
     }
     return;
