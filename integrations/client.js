@@ -116,6 +116,7 @@ window.__ModuleLoader__.load({
       }
       return cursor===total;
     }
+    // BEGIN shared browser mixer
     // Decode one source at a time. Only the requested intervals survive in the WAV.
     // Offsets are integral frames at 48 kHz. Both sides of a join write to the same frames.
     async function mixFiles({clips,duration_ms:total,crossfade_ms:fade},files,active,report){
@@ -154,6 +155,7 @@ window.__ModuleLoader__.load({
       }
       return new Blob([buffer],{type:'audio/wav'});
     }
+    // END shared browser mixer
     function Timeline({plan}){
       const {clips,duration_ms:total}=plan;
       const input=React.useRef(null),job=React.useRef(null),url=React.useRef(null);

@@ -24,7 +24,7 @@ try {
     play(){this.paused=false;return Promise.resolve()}
     removeAttribute(){} load(){}
   };
-  view.audio=()=>'';
+  view.audio=()=>'fixture.wav';
   apply(scenes[0].request);
   const first=document.querySelector('article');
   expect($('dock').hidden,'autoplay');
@@ -61,20 +61,61 @@ def fixture():
     return html.replace('</body>', CHECK + '</body>')
 
 
+def timeline_fixture():
+    profile = ROOT / 'libraries/miliastra'
+    spec = json.loads((ROOT / 'core/tags.json').read_bytes())
+    spec['groups'] += json.loads((profile / 'tags.json').read_bytes())['groups']
+    fields = [t['id'] for t in spec['tags']] + [
+        g['prefix'] + '.' + term for g in spec['groups'] for term in g['terms']]
+    tracks = [dict(bgm_id=i, title=f'示例 {i}', duration_ms=60000, source={},
+                   segments=[dict(start_ms=0, end_ms=60000, values='2' * len(fields))])
+              for i in (101, 102, 103)]
+    doc = dict(info=dict(format='miliastra-web-1', segments=3), spec=spec, fields=fields, tracks=tracks)
+    _, html = render(doc, profile, audio_prefix='./')
+    check = r'''<script>
+    try {
+      const expect=(value,label)=>{if(!value)throw Error(label)};
+      $('cross').click();
+      expect(!$('timeline')&&$('cards').textContent.includes('第二阶段'),'one stage');
+      $('battle').click();
+      expect(location.hash==='#mix=rescue'&&$('timeline')&&$('cards').children.length===5,'four clips');
+      expect($('timeline').querySelectorAll('.timeline-bar button').length===4,'timeline');
+      expect(document.documentElement.scrollWidth<=document.documentElement.clientWidth,'timeline width');
+      const cuts=()=>[...document.querySelectorAll('#cards .track .listen')].map(b=>
+        Number(b.dataset.end)-Number(b.dataset.start)).join(',');
+      expect(cuts()==='15800,10800,15800,10000','fade handles');
+      $('fade').value='0';$('fade').onchange();
+      const hash=location.hash;
+      $('continuous').click();
+      expect(!$('timeline')&&phases.length===4&&!$('advanced').hidden,'continuous mode');
+      openTimeline(hash);
+      expect(cuts()==='15000,10000,15000,10000'&&!active,'share direct cuts without autoplay');
+      $('q').value='101';search();
+      expect(!$('timeline')&&$('cards').textContent.includes('相邻换曲'),'restricted tracks');
+      $('reset').click();$('new').click();
+      expect(!!$('timeline'),'create two stages');
+      document.body.dataset.check='passed';
+    }catch(e){document.body.dataset.failure=e.message}
+    </script>'''
+    return html.replace('</body>', check + '</body>')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--fixture', type=Path, help='write a standalone check page for a manual browser run')
+    parser.add_argument('--timeline', action='store_true', help='use the Miliastra cross-track test page')
     args = parser.parse_args()
+    page_html = timeline_fixture() if args.timeline else fixture()
     if args.fixture:
         with args.fixture.open('x', encoding='utf8') as file:
-            file.write(fixture())
+            file.write(page_html)
         return
     browser = os.environ.get('CHROME_BIN') or shutil.which('google-chrome') or shutil.which('chromium')
     if not browser:
         raise RuntimeError('Set CHROME_BIN to a Chromium executable supporting --dump-dom')
     with TemporaryDirectory(prefix='bgmhub-browser-', ignore_cleanup_errors=True) as tmp:
         page = Path(tmp) / 'check.html'
-        page.write_text(fixture(), encoding='utf8')
+        page.write_text(page_html, encoding='utf8')
         for width in (390, 1360):
             result = subprocess.run([browser, '--headless', '--disable-background-networking', '--no-first-run',
                                      f'--user-data-dir={tmp}/profile-{width}', f'--window-size={width},900',
@@ -84,7 +125,7 @@ def main():
             body = result.stdout.decode('utf8', 'replace').split('<body', 1)[-1].split('>', 1)[0]
             if 'data-check="passed"' not in body:
                 raise RuntimeError(f'{width}px browser regression: {body[:220]}')
-            print(f'{width}px: clip clock, controls, chapters and bookmarks OK')
+            print(f'{width}px: {"timeline" if args.timeline else "clip player"} OK')
 
 
 if __name__ == '__main__':

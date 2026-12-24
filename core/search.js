@@ -154,18 +154,30 @@ const BgmCore = (() => {
       return {at_ms:at,span_ms:n,changes,score:changes.reduce((v,c)=>v+c.gain,0)/changes.length};
     }
 
-    // The same diagnostic works across a phase boundary and between two separate clips.
-    function join(left,right){
+    // Many possible neighbours share the same window. Cache only within a stitch search.
+    function joinWindow(track,a,b,cache){
+      const key=cache&&`${a}:${b}`;
+      let windows=cache?.get(track);
+      if(windows?.has(key))return windows.get(key);
+      const active=timbres.filter(w=>{
+        const x=coverage(track,a,b,w);
+        return x['1']+x['2']>=(b-a)/2;
+      });
+      const result={level:levels(track,a,b),active};
+      if(cache){
+        if(!windows)cache.set(track,windows=new Map());
+        windows.set(key,result);
+      }
+      return result;
+    }
+    function join(left,right,cache){
       const a=left.end_ms,b=right.start_ms;
       const span=Math.min(1000,a-left.start_ms,right.end_ms-b);
       assert(span>0&&a<=playableEnd(left.track)&&b>=0&&left.start_ms>=0&&right.end_ms<=playableEnd(right.track),'接缝越界');
-      const from=levels(left.track,a-span,a),to=levels(right.track,b,b+span);
+      const x=joinWindow(left.track,a-span,a,cache),y=joinWindow(right.track,b,b+span,cache);
+      const from=x.level,to=y.level;
       const delta=from===null||to===null?null:Math.round(10*(to-from))/10;
-      const shared=[];
-      for(const w of timbres){
-        const x=coverage(left.track,a-span,a,w),y=coverage(right.track,b,b+span,w);
-        if(x['1']+x['2']>=span/2 && y['1']+y['2']>=span/2)shared.push(doc.fields[w]);
-      }
+      const shared=x.active.filter(w=>y.active.includes(w)).map(w=>doc.fields[w]);
       return {span_ms:span,from,to,delta_lu:delta,shared};
     }
 

@@ -1,7 +1,9 @@
 'use strict';
 
 // A fade consumes extra source material from the outgoing track, never timeline time.
-function stitch(api,tracks,{phases,crossfade_ms:fade=0,tracks:mode='different'},describe){
+function stitch(api,tracks,{phases,crossfade_ms:fade=0,tracks:mode='different',query=''},describe){
+  if(!Array.isArray(phases)||phases.length<2||phases.length>6)throw Error('拼接需要 2–6 个阶段');
+  if(!Number.isSafeInteger(fade)||fade<0||fade>5000)throw Error('交叉淡化范围为 0–5 秒');
   if(fade&&phases.some(p=>p.ms<fade))throw Error('交叉淡化不能长于任一阶段');
   const duration_ms=phases.reduce((sum,p)=>sum+p.ms,0);
   if(duration_ms>600000)throw Error('拼接总时长最多 10 分钟');
@@ -17,7 +19,7 @@ function stitch(api,tracks,{phases,crossfade_ms:fade=0,tracks:mode='different'},
       steps.push({ms:tail,exclude:[...new Set(exclude.map(w=>api.descriptors[api.resolve(w)].id))]});
     }
     const request={ranking:'emotion',phases:steps,limit:tracks.size*3,
-      perTrack:bgm_id?3:1,...(bgm_id?{query:String(bgm_id)}:{}),...(at_ms!=null?{at_ms}:{})};
+      perTrack:bgm_id?3:1,query:bgm_id?String(bgm_id):query,...(at_ms!=null?{at_ms}:{})};
     const {hits}=api.explain(request);
     const body=tail?api.compile([phase],{ranking:'emotion'}):null;
     const clips=[];
@@ -34,6 +36,7 @@ function stitch(api,tracks,{phases,crossfade_ms:fade=0,tracks:mode='different'},
   });
 
   // Dynamic programming over adjacent cuts. Pending evidence always ranks last.
+  const windows=new WeakMap();
   let paths=[];
   for(const [i,layer] of layers.entries()){
     const next=[];
@@ -48,7 +51,7 @@ function stitch(api,tracks,{phases,crossfade_ms:fade=0,tracks:mode='different'},
         if(best&&count>best.pending)continue;
         // At a crossfade compare the two overlapping windows at the transition.
         const join=api.join(fade?{...left,start_ms:left.end_ms-fade,
-          end_ms:left.end_ms-fade+Math.min(fade,1000)}:left,right);
+          end_ms:left.end_ms-fade+Math.min(fade,1000)}:left,right,windows);
         const delta=join.delta_lu;
         const penalty=delta===null?0.08:Math.min(12,Math.abs(delta))*0.015;
         const score=prev.score+clip.score-penalty+Math.min(2,join.shared.length)*0.025;
@@ -77,4 +80,12 @@ function stitch(api,tracks,{phases,crossfade_ms:fade=0,tracks:mode='different'},
   return {format:'bgmhub-stitch-1',duration_ms,crossfade_ms:fade,tracks:mode,clips,joins,
     uncertain:paths[0].pending>0,needsReview:clips.some(c=>c.needsReview)||joins.some(j=>j.review)};
 }
-module.exports={stitch};
+function describeClip(api,tracks,h,link){
+  const t=tracks.get(h.bgm_id),d=api.describe(h);
+  const pieces=t.segments.flatMap((s,i)=>s.start_ms<h.end_ms&&s.end_ms>h.start_ms?
+    [{number:i+1,start_ms:s.start_ms,end_ms:s.end_ms,ai_note:s.evidence}]:[]);
+  return {bgm_id:h.bgm_id,title:t.title,start_ms:h.start_ms,end_ms:h.end_ms,url:link(h.bgm_id,h),
+    score:h.score,uncertain:h.uncertain,needsReview:h.needsReview,stages:h.stages,turns:h.turns,
+    joins:h.joins,edge:d.edge,cue:h.cue,total_segments:t.segments.length,segments:pieces};
+}
+if(typeof module!=='undefined')module.exports={stitch,describeClip};

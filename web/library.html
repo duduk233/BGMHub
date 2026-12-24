@@ -59,10 +59,18 @@
   <div id="preset" class="row" aria-label="快捷场景"></div>
   <section class="results">
     <p id="intro" class="note" hidden></p>
+    <div id="arrange" class="line spread" hidden>
+      <div role="group" aria-label="选曲方式"><button id="continuous" aria-pressed="true">连续原曲</button><button id="cross" aria-pressed="false">跨曲拼接</button></div>
+      <button id="battle" class="flat">50 秒拼接示例</button>
+    </div>
     <div class="line spread top"><h2 id="matches" aria-live="polite"></h2><div class="line result-tools">
       <button id="saved" class="flat" aria-haspopup="dialog" title="收藏夹"><svg><use href="#mark"/></svg><span>收藏</span><span id="savedCount"></span></button>
       <label class="sort"><svg><use href="#sort"/></svg><select id="ranking" aria-label="排序方式"><option value="">综合排序</option><option value="emotion">情绪与转折优先</option></select></label>
     </div></div>
+    <div class="line spread" id="mixOptions" hidden>
+      <label class="line">交叉淡化 <select id="fade" aria-label="交叉淡化"><option value="0">直接切换</option><option value="300">0.3 秒</option><option value="500">0.5 秒</option><option value="800" selected>0.8 秒</option><option value="1000">1 秒</option><option value="1500">1.5 秒</option><option value="2000">2 秒</option><option value="3000">3 秒</option><option value="5000">5 秒</option></select></label>
+      <button class="flat" id="editPhases">编辑阶段</button>
+    </div>
     <div id="sceneInfo" class="line note"></div><div id="previous" class="ev" hidden></div>
     <p id="loadError" class="err" role="alert" hidden></p><div id="recordInfo" class="line note" role="status"></div>
     <p id="support" class="note"></p><p id="feedback" class="note" role="status"></p>

@@ -9,6 +9,7 @@ Python 3.10+、Node.js 22+，无需安装 pip 或 npm 依赖。音频建库和 W
 ```sh
 python -X utf8 scripts/check.py
 python -X utf8 scripts/check_browser.py
+python -X utf8 scripts/check_browser.py --timeline
 python -X utf8 scripts/release.py
 python -X utf8 scripts/check_package.py
 ```

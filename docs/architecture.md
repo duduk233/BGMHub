@@ -18,6 +18,7 @@
 | [libraries/](../libraries/) | 曲库标识、来源字段、时间映射、标签扩展与界面定制。普通目录和千星兼容适配分开维护。 |
 | [skills/bgmhub/](../skills/bgmhub/SKILL.md) | 用当前库的 `--schema` 翻译需求，调用本地 CLI。引擎不处理自由文本意图。 |
 | [web/transport.js](../web/transport.js) | 控制单个试听区间的加载、拖动、暂停、结束与释放。界面只处理片内毫秒，媒体元素使用原曲时间。 |
+| [web/timeline.js](../web/timeline.js) | 千星公开页的跨曲编辑与试听。复用 `integrations/stitch.js` 生成方案，构建时从 DSH 单文件客户端提取同一段本地混音代码。`#mix=` 只携带条件，打开时重新检索。 |
 | [integrations/](../integrations/) | DSH 与 MCP 通过 `miliastra.js` 共用校验和查询。`stitch.js` 生成时间线，`render.js` 只通过本地命令行运行。 |
 
 ## 1.x 兼容范围

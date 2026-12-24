@@ -2,7 +2,7 @@
 const {createHash}=require('node:crypto');
 const {readFile}=require('node:fs/promises');
 const {prepare}=require('../libraries/miliastra/adapter.js');
-const {stitch}=require('./stitch.js');
+const {stitch,describeClip}=require('./stitch.js');
 const scenes=[...require('../libraries/miliastra/queries.json'),require('../libraries/miliastra/rescue.json')];
 const site='https://bgmhub.pages.dev/';
 const catalog='catalog-7.3-v1.json';
@@ -118,14 +118,7 @@ function createService(loader=load){
       });
       return {...meta,bgm_id:t.bgm_id,title:t.title,duration_ms:t.duration_ms,segments};
     }
-    function describe(h){
-      const t=tracks.get(h.bgm_id),d=api.describe(h);
-      const pieces=t.segments.flatMap((s,i)=>s.start_ms<h.end_ms&&s.end_ms>h.start_ms?
-        [{number:i+1,start_ms:s.start_ms,end_ms:s.end_ms,ai_note:s.evidence}]:[]);
-      return {bgm_id:h.bgm_id,title:t.title,start_ms:h.start_ms,end_ms:h.end_ms,url:link(h.bgm_id,h),
-        score:h.score,uncertain:h.uncertain,needsReview:h.needsReview,stages:h.stages,turns:h.turns,
-        joins:h.joins,edge:d.edge,cue:h.cue,total_segments:t.segments.length,segments:pieces};
-    }
+    const describe=h=>describeClip(api,tracks,h,link);
     if(name==='bgmhub_stitch')return {...meta,...stitch(api,tracks,args,describe)};
     const {scene,phases,limit=3,...options}=args;
     const request={...(scene?scenes[scene-1].request:{ranking:'emotion',phases}),...options,limit};

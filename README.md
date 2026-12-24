@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/duduk233/BGMHub/actions/workflows/ci.yml/badge.svg)](https://github.com/duduk233/BGMHub/actions/workflows/ci.yml) [![npm](https://img.shields.io/npm/v/dsh-plugin-bgmhub-miliastra)](https://www.npmjs.com/package/dsh-plugin-bgmhub-miliastra) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/duduk233/BGMHub/blob/main/LICENSE)
 
-**在网页上按情绪找片段，或把剧情时间表发给 AI 助手，让它从千星奇域 7.3 的 207 首配乐、2,473 个标注段中跨曲选段。**
+**用网页或 AI 助手，从千星奇域 7.3 的 207 首配乐、2,473 个标注段中按情绪选段，跨曲拼接。**
 
 [在线选曲](https://bgm.070077.xyz/) · [接入 AI 助手](https://github.com/duduk233/BGMHub/blob/main/integrations/README.md) · [下载发行版](https://github.com/duduk233/BGMHub/releases/latest) · [导入自己的曲库](docs/usage.md) · [标注方法](playbook/README.md)
 
@@ -23,6 +23,8 @@
 | 25–40 秒 | 激烈战斗 | [星灭光离 · 1:47.6–2:03.4](https://bgm.070077.xyz/#clip=10009,107600,123400) |
 | 40–50 秒 | 归于安宁 | [黄金城的祷颂 · 1:46.75–1:56.75](https://bgm.070077.xyz/#clip=10181,106750,116750) |
 
+[在网页中打开并编辑这条时间线 →](https://bgm.070077.xyz/#mix=rescue)
+
 示例在每个切点交叉淡化 **0.8 秒**，前一首多取 0.8 秒尾音，下一首按时进入。结尾用平静、治愈、温柔、开阔近似表达「希望」，请复听确认。
 
 **DSH** 在对话里显示音乐卡片，可逐段试听、保存剪辑方案。选择已授权的本地原曲后，能连听整段、跳到切点并下载 WAV。**MCP** 返回同一份时间线和原曲链接，可用本地 CLI 与 FFmpeg 导出。自然语言由宿主模型理解，无需额外的模型密钥。
@@ -38,7 +40,13 @@ opencode mcp add bgmhub -- npx -y dsh-plugin-bgmhub-miliastra@1.1.1
 
 [安装、参数和 WAV 导出示例](https://github.com/duduk233/BGMHub/blob/main/integrations/README.md) · [选曲 Skill](https://github.com/duduk233/BGMHub/blob/main/skills/bgmhub-miliastra/SKILL.md)
 
-## 在网页里选一段连续原曲
+## 在网页里选曲
+
+**跨曲拼接**：[打开示例](https://bgm.070077.xyz/#mix=rescue)，点「编辑阶段」设置 2–6 段的时长、能量和标签，总长最多 10 分钟。相邻阶段自动换曲，可选直接切换或交叉淡化。切回「连续原曲」会保留各阶段条件。
+
+点「复制链接」分享筛选条件，或「保存方案」下载带原曲时间的 JSON。点「选择原曲」可分批选入已授权的本地 WAV、MP3 或 FLAC（如 `10063.mp3`），在浏览器里连听整段、跳到切点或下载 WAV。文件不会上传。修改条件后需重新选入文件。
+
+### 连续原曲
 
 无需安装插件。打开[「援军抵达」](https://bgm.070077.xyz/#scene=21)，点《厄难之年》的 **全曲 10 段**。蓝色标出第 6–10 段，情绪依次是激昂 → 温柔 → 怀念 → 平静。第 6 段从 1:00 开始，这次只取 **1:05.2–1:55.2**，正好 50 秒。点时间试听各段，点标签查看 AI 听感。书签保存选段的起止时间。
 

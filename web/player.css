@@ -188,4 +188,33 @@ body:has(.dock:not([hidden])) #toast{bottom:calc(138px + env(safe-area-inset-bot
   #stats{padding:3px 6px;font-size:12px}.track{grid-template-columns:40px minmax(0,1fr) repeat(3,34px);gap:2px}
   .track .icon:not(.listen){width:34px}.listen,.rank{width:40px;height:40px}.name h3{font-size:15px}
 }
+#arrange{margin:13px 0 0;gap:5px}
+#arrange [role=group]{display:flex;border:1px solid var(--line);border-radius:24px;background:var(--paper)}
+#arrange [role=group] button{border-radius:23px 0 0 23px;padding:0 20px}
+#arrange [role=group] button+button{border-radius:0 23px 23px 0}
+#arrange [role=group] [aria-pressed=true]{color:white;background:var(--primary)}
+#arrange+.top{margin-top:10px}
+#mixOptions{margin:-6px 0 10px;padding:0 4px;color:var(--muted);font-size:13px}
+#fade{background:var(--paper);border-radius:10px;border:1px solid var(--line);height:36px;padding:0 8px;color:var(--ink)}
+#editPhases{padding:0 8px}
+#timeline{background:var(--secondary);padding-block:16px}
+#timeline .line{gap:6px}
+#timeline .spread strong{flex:1 1 106px;overflow-wrap:anywhere;font-size:16px}
+#timeline .flat{padding:0 10px;font-size:13px}
+#timeline .tonal{background:var(--paper);color:var(--primary)}
+#timeline .note{margin-top:7px;overflow-wrap:anywhere}
+.timeline-bar{display:flex;gap:3px;position:relative;margin:14px 0}
+.timeline-bar button{min-width:0;flex-basis:0;padding:9px 6px;display:block;overflow:hidden;text-align:left;border-radius:5px;background:var(--container);color:var(--on-container)}
+.timeline-bar button:first-child{border-radius:14px 5px 5px 14px}.timeline-bar button:last-of-type{border-radius:5px 14px 14px 5px}
+.timeline-bar button:hover,.timeline-bar button.current{background:var(--primary);color:white}
+.timeline-bar strong,.timeline-bar button span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
+.timeline-bar button span{font-size:12px;margin-top:3px}
+.part{margin:0 0 12px;color:var(--muted);font-size:13px}.part strong,.seam strong{color:var(--primary)}
+.part small{margin-left:auto;font-size:12px}.seam{margin-top:10px;padding-top:10px;border-top:1px solid var(--divider);font-size:13px}
+@media(max-width:630px){
+  #arrange [role=group] button{padding:0 12px;font-size:13px}#battle{padding:0 7px;font-size:13px}
+  #timeline .flat{padding:0 5px}#timeline .spread strong{font-size:14px;flex-basis:78px}
+  .timeline-bar button{padding-inline:4px}.timeline-bar strong{font-size:12px}
+  .timeline-bar button span{font-size:11px}.part small{margin:0}
+}
 @media(prefers-reduced-motion:reduce){*,*::after{transition:none!important;animation:none!important}}
