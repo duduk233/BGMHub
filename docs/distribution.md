@@ -28,6 +28,17 @@ python -X utf8 scripts/check_package.py
 
 `check_package.py` 将 npm 打包结果与源文件逐字节比对，并在临时目录检查版本号和 MCP 工具发现。使用审核过的 TGZ 执行 `npm publish 路径.tgz --access public --ignore-scripts`。发布后核对注册表的 `dist.integrity`、`latest` 和 GitHub Release 的 SHA-256；登录与发布授权分别处理，凭据留在仓库之外。
 
+### 验证桌面版插件发现
+
+发布后用桌面版相同的 `pnpm view` 字段分别检查 npm 和镜像。裸包名与指定版本都应返回本次版本和 `dsh.bundle.patch`：
+
+```sh
+pnpm view dsh-plugin-bgmhub-miliastra name version description dsh --json --registry=https://registry.npmjs.org/
+pnpm view dsh-plugin-bgmhub-miliastra name version description dsh --json --registry=https://registry.npmmirror.com/
+```
+
+若返回 `0.0.0-stage`，先核实 npm 正式版本，再检查镜像同步和缓存。同步成功后仍需复验上述命令。最后在干净的宿主配置中安装并调用四个工具。[安装指南](../integrations/README.md)提供固定版本和 TGZ 地址。
+
 ## 公开验证与维护者验证
 
 公开测试覆盖虚构曲库的候选区间、未知处理、证据恢复、接缝、目录缓存及适配器。真实曲库回放由持有授权数据的维护者在独立环境执行。首个版本在三个历史索引、两种排序下对照 122 组查询和 21,540 条候选，包含顺序、未舍入分数和完整依据。这是兼容性记录，无法据此推断新曲库的实际听感准确率。

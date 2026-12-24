@@ -18,6 +18,9 @@ def verify(output):
     allowed = set(pkg['files']) | {'README.md', 'LICENSE', 'package.json'}
     if pkg['version'] != version or not allowed <= sources.keys():
         raise ValueError('Review npm manifest and version')
+    patch = pkg.get('dsh', {}).get('bundle', {}).get('patch')
+    if not patch or patch != pkg['exports'].get('./cordis.patch.yml') or patch.removeprefix('./') not in allowed:
+        raise ValueError('DSH requires dsh.bundle.patch pointing to the packaged Cordis patch')
     if set(pkg['scripts']) - {'check', 'test', 'release:check'}:
         raise ValueError('Unexpected npm scripts; review lifecycle hooks before release')
     npm = shutil.which('npm.cmd') or shutil.which('npm')

@@ -4,10 +4,18 @@
 
 需要 Node.js 22+。按宿主选择一种安装方式。宿主负责理解自然语言，BGMHub 在本地检索同一份千星奇域 7.3 索引，无需额外的模型密钥。
 
-## DeepSeek Harness Web
+## DeepSeek Harness
+
+**桌面版**：在插件安装框粘贴 `dsh-plugin-bgmhub-miliastra@1.0.0`。如果提示 `declares no dsh.bundle` 或找不到版本，安装源可能还缓存着 npm 发布期间的占位包 `0.0.0-stage`。在同一个安装框改用以下 npm 官方安装包地址，无需更改全局安装源：
+
+```text
+https://registry.npmjs.org/dsh-plugin-bgmhub-miliastra/-/dsh-plugin-bgmhub-miliastra-1.0.0.tgz
+```
+
+**Web 版**：
 
 ```sh
-dsh plugin --profile web add dsh-plugin-bgmhub-miliastra
+dsh plugin --profile web add dsh-plugin-bgmhub-miliastra@1.0.0
 dsh web
 ```
 
