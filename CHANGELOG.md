@@ -1,5 +1,11 @@
 # 更新记录
 
+## 1.3.0 · 用分段听感复核剧情配乐
+
+- DSH、MCP 和独立 Skill 提示助手在推荐前比较候选的 AI 听感，区分正文与淡出尾音。换段后固定选区重算接缝，交付最终时间线。
+- `stitch` 可选 `alternatives:2`，每阶段最多带两条备选。省略该参数保留原输出。CLI `--brief` 增加听感 `notes`，保留原段号列表。示例命令默认展示备选。
+- 网页时间线可直接在线连听。WAV 导出仍使用自行选择的本地授权原曲。
+
 ## 1.2.0 · Skill + CLI
 
 - 从 `bgm.070077.xyz` 安装千星 Skill。有终端的助手可直接调用 `schema`、`search`、`segments`、`stitch`，无需配置 MCP。保留 DSH、MCP、`plan` 和 `render`。

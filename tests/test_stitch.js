@@ -76,6 +76,34 @@ test('crossfade handles cannot dilute a must or violate the incoming exclusion',
   await assert.rejects(run('bgmhub_stitch',{phases:[{ms:600000},{ms:1}]}),/10 分钟/);
 });
 
+test('review exposes annotated substitutes without changing the main plan, pins or links',async()=>{
+  const doc=fixture();
+  for(let i=0;i<3;i++)doc.tracks.push({...structuredClone(doc.tracks[0]),bgm_id:103+i});
+  const call=createService(()=>doc);
+  const query={phases:[{ms:10000,must:['紧张']},phases[1]],crossfade_ms:600};
+  const original=await call('bgmhub_stitch',query);
+  const plan=await call('bgmhub_stitch',{...query,alternatives:2});
+  assert.deepEqual({...plan,clips:plan.clips.map(({alternatives,...c})=>c)},original);
+  assert.deepEqual(plan.clips[1].alternatives,[]);
+  const options=plan.clips[0].alternatives;
+  assert.equal(options.length,2);
+  for(const alt of options){
+    assert.ok(!plan.clips.some(c=>c.bgm_id===alt.bgm_id));
+    assert.equal(alt.end_ms-alt.start_ms,10600);
+    assert.equal(alt.segments[0].ai_note,doc.tracks[0].segments[1].evidence);
+    assert.equal(alt.segments[1].start_ms,alt.start_ms+10000);
+  }
+  const revised={...query,phases:[{...query.phases[0],bgm_id:options[0].bgm_id,at_ms:options[0].start_ms},phases[1]]};
+  const final=await call('bgmhub_stitch',revised);
+  assert.equal(final.clips[0].bgm_id,options[0].bgm_id);
+  assert.notEqual(final.mix_url,original.mix_url);
+  assert.deepEqual(JSON.parse(decodeURIComponent(final.mix_url.split('#mix=')[1])),revised);
+  validatePlan(final);
+  for(const alternatives of [-1,3,1.5,'2'])await assert.rejects(call('bgmhub_stitch',{...query,alternatives}),/alternatives/);
+  const sparse=await run('bgmhub_stitch',{...require('../examples/stitch.json'),alternatives:2});
+  assert.ok(sparse.clips.every(c=>!c.alternatives.length));
+});
+
 test('render rejects inconsistent timelines, arbitrary file names and missing sources',async t=>{
   const folder=fs.mkdtempSync(path.join(tmpdir(),'bgmhub-test-'));
   t.after(()=>fs.rmSync(folder,{recursive:true,force:true}));

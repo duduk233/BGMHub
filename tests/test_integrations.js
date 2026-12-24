@@ -30,10 +30,14 @@ test('standalone CLI shares native tool results and brief retains timeline links
   const short=await cli('stitch',path,'--brief');
   assert.equal(short.mix_url,full.mix_url);
   assert.deepEqual(short.clips[0].segments,full.clips[0].segments.map(x=>x.number));
+  assert.deepEqual(short.clips[0].notes,full.clips[0].segments);
+  assert.ok(short.clips[0].notes[0].ai_note);
   assert.equal(short.clips[0].uncertain,full.clips[0].uncertain);
   assert.deepEqual(short.joins,full.joins);
   const search=await cli('search',require.resolve('../examples/query.json'),'--brief');
   assert.equal(search.candidates[0].bgm_id,100);
+  assert.ok(search.candidates[0].notes[0].ai_note);
+  assert.deepEqual(search.candidates[2].notes,[]);
   assert.equal(search.candidates[2].uncertain,true);
   for(const bad of [['segments','0'],['search'],['schema','extra'],['stitch',path,'--bogus']])
     await assert.rejects(cli(...bad),/命令或参数/);
@@ -98,6 +102,7 @@ test('MCP stdio framing and tools/call error contract',async()=>{
   const output=result.stdout.trim().split(/\r?\n/).map(line=>JSON.parse(line));
   assert.deepEqual(output.map(x=>x.id),[1,2,3]);
   assert.equal(output[0].result.protocolVersion,'2025-06-18');
+  assert.match(output[0].result.instructions,/ai_note/);
   assert.deepEqual(output[1].result.tools,tools);
   const call=createService(example);
   const query=args=>dispatch({jsonrpc:'2.0',id:4,method:'tools/call',params:{name:'bgmhub_segments',arguments:args}},call);
@@ -115,9 +120,13 @@ test('DSH skill registration and version come from the distributed package',asyn
   assert.match(data.content,/多个剧情阶段默认用 `bgmhub_stitch`/);
   const {instructions}=await createService(example)('bgmhub_schema');
   assert.match(instructions,/多个剧情阶段默认用 bgmhub_stitch/);
+  for(const text of [instructions,data.content,tools.find(t=>t.name==='bgmhub_stitch').description]){
+    for(const field of ['ai_note','alternatives','at_ms','mix_url'])assert.ok(text.includes(field),field);
+  }
+  assert.match(data.content,/交集/);assert.match(data.content,/尾音/);
   assert.match(tools.find(t=>t.name==='bgmhub_search').description,/默认用 bgmhub_stitch/);
   const query=JSON.parse(data.content.match(/```json\s+([\s\S]*?)```/)[1]);
-  assert.deepEqual(query,battleExample);
+  assert.deepEqual(query,{...battleExample,alternatives:2});
   for(const command of ['schema','search','segments','stitch'])assert.ok(data.content.includes(`@${require('../package.json').version} ${command}`));
   assert.deepEqual(query.phases.map(p=>p.ms),[15000,10000,15000,10000]);
   assert.equal(query.phases[2].energy,'2');

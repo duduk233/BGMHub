@@ -18,7 +18,7 @@ npx skills add https://bgm.070077.xyz
 
 > 千星奇域找歌。前 15 秒危机逼近，15–25 秒支援到达，25–40 秒激烈战斗，40–50 秒归于安宁，充满希望。
 
-助手把剧情拆成四段，BGMHub 按情绪、共同音色和接缝响度差组合片段。多阶段默认允许跨曲；需要同一首贯穿时直接说明。下面是用[这组条件](https://github.com/duduk233/BGMHub/blob/main/skills/bgmhub-miliastra/SKILL.md#多阶段示例)得到的一条 **50 秒时间线**：
+助手把剧情拆成四段，BGMHub 按情绪、共同音色和接缝响度差组合片段。Skill 提示助手对比每段主选与备选的 AI 听感，例如分辨「低弦步步逼近」和「开场就全力齐奏」，换段后重新检查接缝。多阶段默认允许跨曲；需要同一首贯穿时直接说明。下面是[示例条件](https://github.com/duduk233/BGMHub/blob/main/skills/bgmhub-miliastra/SKILL.md#多阶段示例)的 **50 秒初选时间线**：
 
 ![DSH 拼接音乐卡片：四首曲目按 0、15、25、40 秒入场，可跳转、播放和下载 WAV](https://raw.githubusercontent.com/duduk233/BGMHub/main/docs/stitch-card.png)
 
@@ -38,18 +38,18 @@ npx skills add https://bgm.070077.xyz
 ### 试跑 CLI
 
 ```sh
-npx -y dsh-plugin-bgmhub-miliastra@1.2.0 stitch --example --brief
+npx -y dsh-plugin-bgmhub-miliastra@1.3.0 stitch --example --brief
 ```
 
 输出这条 50 秒方案的 `mix_url`、每段原曲链接和接缝建议。可直接查看 [SKILL.md](https://bgm.070077.xyz/SKILL.md)，也可以用 `npx skills add duduk233/BGMHub --skill bgmhub-miliastra` 从 GitHub 安装同一份 Skill。
 
 ### DSH 插件与 MCP（可选）
 
-DSH 桌面版在插件安装框输入 `dsh-plugin-bgmhub-miliastra@1.2.0`。DSH Web 或 OpenCode 用户安装 Node.js 22+，按应用选一条命令：
+DSH 桌面版在插件安装框输入 `dsh-plugin-bgmhub-miliastra@1.3.0`。DSH Web 或 OpenCode 用户安装 Node.js 22+，按应用选一条命令：
 
 ```sh
-dsh plugin --profile web add dsh-plugin-bgmhub-miliastra@1.2.0
-opencode mcp add bgmhub -- npx -y dsh-plugin-bgmhub-miliastra@1.2.0
+dsh plugin --profile web add dsh-plugin-bgmhub-miliastra@1.3.0
+opencode mcp add bgmhub -- npx -y dsh-plugin-bgmhub-miliastra@1.3.0
 ```
 
 [安装、参数和 WAV 导出示例](https://github.com/duduk233/BGMHub/blob/main/integrations/README.md) · [选曲 Skill](https://github.com/duduk233/BGMHub/blob/main/skills/bgmhub-miliastra/SKILL.md)

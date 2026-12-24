@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-bgmhub-miliastra",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "千星奇域 7.3 自然语言选曲、跨曲拼接与本地 WAV 导出 · Skill + CLI / DeepSeek Harness / MCP",
   "keywords": ["dsh-plugin", "miliastra", "agent-skills", "cli", "opencode", "mcp", "bgm", "audio-editing"],
   "homepage": "https://bgm.070077.xyz/",

@@ -22,7 +22,7 @@ function timelineHash({phases,crossfade_ms=0,tracks='different',query=''}){
 }
 
 // A fade consumes extra source material from the outgoing track, never timeline time.
-function stitch(api,tracks,{phases,crossfade_ms:fade=0,tracks:mode='different',query=''},describe){
+function stitch(api,tracks,{phases,crossfade_ms:fade=0,tracks:mode='different',query='',alternatives=0},describe){
   if(!Array.isArray(phases)||phases.length<2||phases.length>6)throw Error('拼接需要 2–6 个阶段');
   if(!Number.isSafeInteger(fade)||fade<0||fade>5000)throw Error('交叉淡化范围为 0–5 秒');
   if(fade&&phases.some(p=>p.ms<fade))throw Error('交叉淡化不能长于任一阶段');
@@ -97,6 +97,21 @@ function stitch(api,tracks,{phases,crossfade_ms:fade=0,tracks:mode='different',q
         suggestion:large?{lower_clip:delta>0?i+1:i,by_db:Math.min(6,Math.round(Math.abs(delta)/2))}:null});
     }
     end=start;
+  }
+  // Single-stage substitutions only. A new combination still needs a fresh join check.
+  if(alternatives)for(const [i,chosen] of clips.entries()){
+    const neighbors=[clips[i-1]?.bgm_id,clips[i+1]?.bgm_id];
+    chosen.alternatives=[];
+    for(const {hit,uncertain} of layers[i].clips){
+      if(hit.bgm_id===chosen.bgm_id&&hit.start_ms===chosen.start_ms)continue;
+      if(mode==='different'&&neighbors.includes(hit.bgm_id))continue;
+      if(!chosen.uncertain&&uncertain)continue;
+      const bodyEnd=hit.start_ms+phases[i].ms;
+      if(!tracks.get(hit.bgm_id).segments.some(s=>s.evidence&&s.end_ms>hit.start_ms&&s.start_ms<bodyEnd))continue;
+      const {bgm_id,title,start_ms,end_ms,segments,score,needsReview}=describe(hit);
+      chosen.alternatives.push({bgm_id,title,start_ms,end_ms,segments,score,uncertain,needsReview});
+      if(chosen.alternatives.length>=alternatives)break;
+    }
   }
   const hash=timelineHash({phases,crossfade_ms:fade,tracks:mode,query});
   return {format:'bgmhub-stitch-1',duration_ms,crossfade_ms:fade,tracks:mode,clips,joins,
