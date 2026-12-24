@@ -560,7 +560,8 @@ let cached=null,loadRequest=null,lastVolume=100;
 function setVolume(value){
   $('volume').value=value;
   if(value)lastVolume=value;
-  if(active){active.audio.volume=value/100;active.audio.muted=!value}
+  if(active?.transport.setVolume)active.transport.setVolume(value/100);
+  else if(active){active.audio.volume=value/100;active.audio.muted=!value}
   icon($('mute'),value?'speaker':'muted',value?'静音':'取消静音');
 }
 $('volume').oninput=e=>setVolume(+e.target.value);
@@ -579,6 +580,7 @@ $('seek').onkeydown=e=>{
 };
 function paintClip({position,duration,state}){
   const {article,button,a,alt,main,cursor,track}=active;
+  active.position=position;
   if(active.state!==state){
     active.state=state;
     const playing=state==='playing'||state==='loading',error=state==='error';
@@ -617,20 +619,23 @@ function halt(){
 $('stop').onclick=halt;
 async function play(panel,t,a,b,at=a,alternate=null){
   const timeline=panel.id==='timeline';
-  const src=mixing?localMix?.source(timeline?null:api.idOf(t)):alternate??view.audio(t);
-  if(mixing&&!src)return;
-  const remote=/^https?:\/\//i.test(src);
+  const online=timeline&&localMix?.online();
+  const src=online?null:mixing?localMix?.source(timeline?null:api.idOf(t)):alternate??view.audio(t);
+  if(mixing&&!src&&!online)return;
+  const remote=online||/^https?:\/\//i.test(src);
   halt();const id=serial,article=panel.closest('article'),button=article.querySelector('.listen');
-  const audio=new Audio(),alt=!timeline&&(!!alternate||String(api.idOf(t))!==button.dataset.id);
-  const transport=clipTransport(audio,a,b,paintClip);
+  const audio=online?null:new Audio(),alt=!timeline&&(!!alternate||String(api.idOf(t))!==button.dataset.id);
+  const transport=online?localMix.preview():clipTransport(audio,a,b,paintClip);
   active={panel,article,button,a,b,remote,track:t,alt,audio,transport,timeline,cursor:article.querySelector('.playhead'),
-    main:!alt&&button.dataset.start===String(a)&&button.dataset.end===String(b),retry:()=>play(panel,t,a,b,at,alternate)};
+    main:!alt&&button.dataset.start===String(a)&&button.dataset.end===String(b),retry:()=>play(panel,t,a,b,online?active.position:at,alternate)};
   $('dock').hidden=false;setVolume(+$('volume').value);
-  $('now').title=$('now').textContent=[t.title,api.idOf(t),view.label?.(t,alternate)].filter(Boolean).join(' · ');
+  $('now').title=$('now').textContent=timeline?(online?'整段拼接 · 在线试听':'整段拼接 · 本地试听'):
+    [t.title,api.idOf(t),view.label?.(t,alternate)].filter(Boolean).join(' · ');
   $('sourceRange').textContent=(timeline?'演出 ':'原曲 ')+range(a,b);
   $('length').textContent=time(b-a);$('seek').max=b-a;
   paintClip({position:at-a,duration:b-a,state:'loading'});
   try{
+    if(online)return transport.play(at-a);
     // The desktop preview serves whole files but cannot reliably serve MP3 byte ranges.
     if(!remote&&location.protocol==='oc-preview:'){
       if(cached?.src!==src){

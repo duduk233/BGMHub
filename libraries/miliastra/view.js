@@ -37,7 +37,7 @@ function libraryView(doc,examples,prefix){
   }
   return {
     collection:'千星奇域 7.3',evidenceLabel:'AI 听感',
-    publicView:doc.info.format==='miliastra-web-1',
+    publicView:doc.info.format==='miliastra-web-1',cloud,
     name:'千星奇域 7.3',bookmarkName:cloud?'千星奇域 7.3 · 云端试听':null,
     note:cloud?'':(game?'游戏音源':doc.alignment?'标注音源与游戏对照':'标注音源')+' · 模型标注，节点时间待实测',
     groups:{'fit.region':'地域意象','fit.element':'元素意象','fit.theme':'主题意象'},

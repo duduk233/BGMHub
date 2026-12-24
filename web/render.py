@@ -32,7 +32,7 @@ def template_source(profile):
         client=text(HUB/'integrations/client.js')
         mixer,=re.findall(r'// BEGIN shared browser mixer\n(.*?)// END shared browser mixer',client,re.S)
         player='\n'.join([text(HUB/'integrations/stitch.js'),'const clock=ms=>time(ms);',mixer,
-                          text(WEB/'timeline.js'),player])
+                          text(WEB/'sequence.js'),text(WEB/'timeline.js'),player])
     for name in re.findall(r'__([A-Z]+)__',view):
         view=view.replace(f'__{name}__',inline(json.loads(text(profile/(name.lower()+'.json')))))
     return (text(WEB/'library.html').replace('__LICENSE__',text(HUB/'LICENSE'))

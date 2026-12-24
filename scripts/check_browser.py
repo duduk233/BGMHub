@@ -116,6 +116,32 @@ def timeline_fixture():
       expect(!$('timeline')&&$('cards').textContent.includes('相邻换曲'),'restricted tracks');
       $('reset').click();$('new').click();
       expect(!!$('timeline'),'create two stages');
+      const players=[];
+      window.Audio=class {
+        paused=true;readyState=4;
+        constructor(){players.push(this)}
+        pause(){this.paused=true;this.onpause?.()}
+        play(){this.paused=false;this.onplaying?.();return Promise.resolve()}
+        removeAttribute(){this.src=''} load(){}
+      };
+      view.cloud=true;view.audio=t=>`https://library.invalid/${t.bgm_id}.mp3`;
+      $('battle').click();
+      const online=$('timeline').querySelector('.listen');
+      const picker=$('timeline').querySelector('input[type=file]');picker.click=()=>{picks++};
+      expect(!players.length&&!online.disabled,'no media until play');
+      online.click();
+      expect(players.length===2&&active.state==='playing'&&players[1].paused,'play and preload next');
+      expect(players[0].src===view.audio(byId.get(+document.querySelector('.track .listen').dataset.id)),'bound library');
+      players[0].currentTime+=15;players[0].ontimeupdate();
+      players[1].currentTime+=0.4;players[1].ontimeupdate();
+      expect(active.position===15400&&players[0].volume===0.5&&players[1].volume===0.5,'crossfade at cut');
+      $('togglePlay').click();expect(players.every(a=>a.paused),'pause overlap');
+      $('timeline').querySelectorAll('.timeline-bar button')[2].click();
+      expect(active.position===25000&&active.state==='paused','seek across tracks');
+      $('stop').click();expect(players.every(a=>!a.src),'release cloud tracks');
+      document.querySelector('.track .listen').click();
+      expect(active.audio.src.startsWith('https://library.invalid/')&&picks===1&&!downloads,'play a single library clip');
+      $('stop').click();
       document.body.dataset.check='passed';
     }catch(e){document.body.dataset.failure=e.message}
     </script>'''

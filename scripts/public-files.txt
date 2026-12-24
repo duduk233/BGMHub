@@ -77,5 +77,6 @@ web/player.css
 web/player.js
 web/render.py
 web/scene_links.js
+web/sequence.js
 web/timeline.js
 web/transport.js

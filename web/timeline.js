@@ -149,7 +149,7 @@ function timelineCard(plan){
     const start=c.timeline_start_ms;
     const jump=btn(bar,'',()=>{
       if(active?.timeline&&active.state!=='error')active.transport.seek(start);
-      else if(urls.has(null))play(box,track,0,total,start);
+      else if(view.cloud||urls.has(null))play(box,track,0,total,start);
       else $('cards').children[i+1].scrollIntoView({block:'center'});
     });
     jump.style.flexGrow=c.phase.ms;
@@ -159,7 +159,9 @@ function timelineCard(plan){
     return jump;
   });
   el(bar,'span','','playhead').hidden=true;
-  const actions=el(box,'div','','line');
+  const local=view.cloud?el(box,'details','','local-export'):box;
+  if(view.cloud)el(local,'summary','用本地原曲导出 WAV');
+  const actions=el(local,'div','','line');
   const input=el(actions,'input');input.type='file';input.hidden=true;input.multiple=true;input.accept='.wav,.mp3,.flac';
   const pick=btn(actions,'选择原曲',()=>input.click(),'primary');
   const download=btn(actions,'下载 WAV',()=>{
@@ -168,8 +170,8 @@ function timelineCard(plan){
     a.href=urls.get(null);a.download='BGMHub-'+sec(total)+'s.wav';a.click();
   },'tonal');download.hidden=true;
   const clear=btn(actions,'清除',reset,'flat');clear.hidden=true;
-  const status=el(box,'p','','note');status.setAttribute('role','status');
-  const hint=`浏览器试听需先选择已授权的本地原曲：${ids.join('、')}。按 ID 命名，如 ${ids[0]}.mp3。文件不上传。`;
+  const status=el(local,'p','','note');status.setAttribute('role','status');
+  const hint=`${view.cloud?'导出 WAV':'浏览器试听'}需先选择已授权的本地原曲：${ids.join('、')}。按 ID 命名，如 ${ids[0]}.mp3。文件不上传。`;
   status.textContent=hint;
   let job=null,current=-1;
   function paint(position){
@@ -191,6 +193,7 @@ function timelineCard(plan){
   }
   function source(id){
     if(urls.has(id))return urls.get(id);
+    if(view.cloud&&id!=null)return view.audio(byId.get(id));
     notify(id==null?'请先选择本地原曲，等待拼接完成':`请先选择 ${id} 的本地原曲`);
     return null;
   }
@@ -212,7 +215,8 @@ function timelineCard(plan){
   };
   async function prepare(){
     halt();dispose();paint(null);
-    listen.disabled=download.hidden=true;icon(listen,'play','请先选择本地原曲');
+    download.hidden=true;listen.disabled=!view.cloud;
+    icon(listen,'play',view.cloud?'在线播放整段拼接':'请先选择本地原曲');
     pick.hidden=pick.disabled=false;
     clear.hidden=!selectedTracks.size;clear.textContent='清除';
     const files=new Map();
@@ -221,23 +225,24 @@ function timelineCard(plan){
       if(file){files.set(id,file);urls.set(id,URL.createObjectURL(file))}
     }
     for(const b of $('cards').querySelectorAll('.track .listen')){
-      b.disabled=!files.has(Number(b.dataset.id));
+      b.disabled=!view.cloud&&!files.has(Number(b.dataset.id));
       icon(b,'play',b.disabled?`请先选择 ${b.dataset.id} 的本地原曲`:'试听 '+b.dataset.title);
     }
     pick.textContent=files.size?'补选原曲':'选择原曲';
     const missing=ids.filter(id=>!files.has(id));
     if(missing.length){status.textContent=files.size?'还需选择：'+missing.join('、'):hint;return}
     const token=job={};pick.disabled=true;clear.textContent='取消';
-    icon(listen,'play','正在准备浏览器试听');
+    if(!view.cloud)icon(listen,'play','正在准备浏览器试听');
     try{
       const blob=await mixFiles(plan,files,()=>job===token,text=>{status.textContent=text});
       if(job!==token)return;
       urls.set(null,URL.createObjectURL(blob));
       listen.disabled=download.hidden=false;pick.hidden=true;
-      icon(listen,'play','播放整段拼接');
+      if(!active?.timeline)icon(listen,'play','播放整段拼接');
       status.textContent='点 ▶ 在浏览器播放，或点时间线跳转。修改阶段时可复用已选原曲。';
-    }catch(e){if(job===token){status.textContent=e.message;icon(listen,'play','请检查本地原曲');pick.textContent='重新选择'}}
+    }catch(e){if(job===token){status.textContent=e.message;if(!view.cloud)icon(listen,'play','请检查本地原曲');pick.textContent='重新选择'}}
     finally{if(job===token){job=null;pick.disabled=false;clear.textContent='清除'}}
   }
-  return {source,dispose,paint,prepare};
+  return {source,dispose,paint,prepare,online:()=>view.cloud&&!urls.has(null),
+    preview:()=>sequenceTransport(plan,c=>view.audio(byId.get(c.bgm_id)),paintClip)};
 }
