@@ -21,6 +21,41 @@ function timelineHash({phases,crossfade_ms=0,tracks='different',query=''}){
   return hash.length<=24000?hash:null;
 }
 
+// Only use observations made on this exact source interval. A nearby phrase,
+// or a different neighbour, cannot vouch for what is heard during this cut.
+function listeningAt(left,right,fade){
+  const a=left.end_ms-fade,b=right.start_ms;
+  function windowAt(track,start,side){
+    return track.transition_notes?.find(w=>w.side===side&&w.start_ms===start&&w.end_ms===start+fade);
+  }
+  const outgoing=windowAt(left.track,a,'out'),incoming=windowAt(right.track,b,'in');
+  if(!outgoing&&!incoming)return {};
+  const pair=outgoing&&incoming&&outgoing.pairs?.find(p=>
+    p.to_id===right.track.bgm_id&&p.to_ms===b&&p.from_start_ms===left.start_ms&&p.to_end_ms===right.end_ms);
+  const fields=w=>w?{before:w.before,during:w.during,after:w.after}:null;
+  return {listening:{outgoing:fields(outgoing),incoming:fields(incoming),note:pair?.note??null}};
+}
+
+// A segment edge describes roughly one or two seconds of that segment. Do
+// not transfer it to a cut inside the segment, or promote it to a pair listen.
+function phraseEdges(left,right,fade){
+  const outgoing=left.track.segments.find(s=>s.end_ms===left.end_ms)?.exit;
+  const incoming=right.track.segments.find(s=>s.start_ms===right.start_ms)?.entry;
+  const result={};
+  if(outgoing||incoming)result.phrase_edges={outgoing:outgoing??null,incoming:incoming??null};
+  // Keep the whole annotated intervals when a fade spans several phrases.
+  // For a hard cut the two sides occupy opposite half-open intervals.
+  const width=fade||1;
+  const context=(track,a,b)=>track.segments.filter(s=>
+    s.start_ms<b&&s.end_ms>a&&s.feeling&&s.evidence&&!s.alignment_only
+  ).map(s=>({start_ms:s.start_ms,end_ms:s.end_ms,feeling:s.feeling,ai_note:s.evidence,
+    ...(s.risk?{risk:s.risk}:{})}));
+  const before=context(left.track,left.end_ms-width,left.end_ms);
+  const after=context(right.track,right.start_ms,right.start_ms+width);
+  if(before.length||after.length)result.segment_context={outgoing:before,incoming:after};
+  return result;
+}
+
 // A fade consumes extra source material from the outgoing track, never timeline time.
 function stitch(api,tracks,{phases,crossfade_ms:fade=0,tracks:mode='different',query='',alternatives=0},describe){
   if(!Array.isArray(phases)||phases.length<2||phases.length>6)throw Error('拼接需要 2–6 个阶段');
@@ -93,7 +128,8 @@ function stitch(api,tracks,{phases,crossfade_ms:fade=0,tracks:mode='different',q
       phase:phases[i],phase_match:core.stages[0],top_tied:layers[i].top_tied});
     if(path.join){
       const delta=path.join.delta_lu,large=delta!=null&&Math.abs(delta)>=6;
-      joins.unshift({at_ms:start,...path.join,review:delta==null||large,
+      joins.unshift({at_ms:start,...path.join,...listeningAt(path.prev.clip.span,path.clip.span,fade),
+        ...phraseEdges(path.prev.clip.span,path.clip.span,fade),review:delta==null||large,
         suggestion:large?{lower_clip:delta>0?i+1:i,by_db:Math.min(6,Math.round(Math.abs(delta)/2))}:null});
     }
     end=start;
@@ -118,12 +154,20 @@ function stitch(api,tracks,{phases,crossfade_ms:fade=0,tracks:mode='different',q
     mix_url:hash?'https://bgm.070077.xyz/'+hash:null,
     uncertain:paths[0].pending>0,needsReview:clips.some(c=>c.needsReview)||joins.some(j=>j.review)};
 }
+function segmentNotes(s){
+  return {ai_note:s.evidence,...(s.risk?{risk:s.risk}:{}),
+    ...(s.entry?{entry:s.entry}:{}),...(s.exit?{exit:s.exit}:{}),
+    ...(s.feeling?{feeling:s.feeling}:{}),...(s.scene?{scene:s.scene,scene_note:s.scene_note}:{})};
+}
 function describeClip(api,tracks,h,link){
   const t=tracks.get(h.bgm_id),d=api.describe(h);
+  const selected=t.clip_notes?.find(n=>n.start_ms===h.start_ms&&n.end_ms===h.end_ms);
   const pieces=t.segments.flatMap((s,i)=>s.start_ms<h.end_ms&&s.end_ms>h.start_ms?
-    [{number:i+1,start_ms:s.start_ms,end_ms:s.end_ms,ai_note:s.evidence}]:[]);
+    [{number:i+1,start_ms:s.start_ms,end_ms:s.end_ms,...segmentNotes(s)}]:[]);
   return {bgm_id:h.bgm_id,title:t.title,start_ms:h.start_ms,end_ms:h.end_ms,url:link(h.bgm_id,h),
+    ...(selected?.note?{clip_note:selected.note}:{}),
+    ...(selected?.scene_note?{clip_scene:selected.scene_note}:{}),
     score:h.score,uncertain:h.uncertain,needsReview:h.needsReview,stages:h.stages,turns:h.turns,
     joins:h.joins,edge:d.edge,cue:h.cue,total_segments:t.segments.length,segments:pieces};
 }
-if(typeof module!=='undefined')module.exports={stitch,describeClip,battleExample,timelineHash};
+if(typeof module!=='undefined')module.exports={stitch,describeClip,segmentNotes,battleExample,timelineHash};

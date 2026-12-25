@@ -44,6 +44,60 @@ test('timeline, source handles and seam diagnostics preserve requested cut times
   }
 });
 
+test('phrase observations require matching source edges and do not imply a joint listen',async()=>{
+  const doc=fixture(),[a,b]=doc.tracks;
+  a.segments[1].exit='鼓声落定';
+  b.segments[1].entry='弦音托起';
+  for(const t of [a,b])for(const s of t.segments)Object.assign(s,{feeling:'警觉',evidence:'低音牵着短弦'});
+  const call=createService(()=>doc);
+  const plan=await call('bgmhub_stitch',{phases});
+  assert.deepEqual(plan.joins[0].phrase_edges,{outgoing:'鼓声落定',incoming:'弦音托起'});
+  assert.equal(plan.joins[0].listening,undefined);
+  assert.deepEqual(plan.joins[0].segment_context.outgoing.map(s=>s.start_ms),[3000]);
+  assert.deepEqual(plan.joins[0].segment_context.incoming.map(s=>s.start_ms),[9000]);
+  const fade=await call('bgmhub_stitch',{phases,crossfade_ms:800});
+  assert.deepEqual(fade.joins[0].phrase_edges,{outgoing:null,incoming:'弦音托起'});
+  assert.deepEqual(fade.joins[0].segment_context.outgoing.map(s=>s.start_ms),[13000]);
+  const overlap=await call('bgmhub_stitch',{phases:[{...phases[0],at_ms:2700},phases[1]],crossfade_ms:800});
+  assert.deepEqual(overlap.joins[0].segment_context.outgoing.map(s=>s.start_ms),[3000,13000]);
+  const moved=await call('bgmhub_stitch',{phases:[phases[0],{...phases[1],at_ms:9100}],crossfade_ms:800});
+  assert.equal(moved.joins[0].phrase_edges,undefined);
+  assert.equal(moved.clips[1].segments[0].entry,'弦音托起');
+});
+
+test('listening notes follow exact clips and transition windows, never the nearest segment',async()=>{
+  const doc=fixture(),[a,b]=doc.tracks;
+  a.clip_notes=[{start_ms:3000,end_ms:13800,note:'长号渐强',scene_note:'随号声推开城门'}];
+  a.arc='由紧张转向开阔';
+  Object.assign(a.segments[1],{feeling:'振奋',scene:'登场',scene_note:'门外的队伍踏上石阶'});
+  a.segments[1].risk='疑似齐喊';
+  a.transition_notes=[{side:'out',start_ms:13000,end_ms:13800,before:'急弦',during:'齐收',after:'轻拨',
+    pairs:[{from_start_ms:3000,to_id:101,to_ms:9000,to_end_ms:17000,note:'号声刚收，低鼓接上'}]}];
+  b.transition_notes=[{side:'in',start_ms:9000,end_ms:9800,before:'长音',during:'低鼓',after:'笛声'}];
+  const call=createService(()=>doc);
+  const mix=(steps=phases,fade=800)=>call('bgmhub_stitch',{phases:steps,crossfade_ms:fade});
+  const plan=await mix();
+  assert.equal(plan.clips[0].clip_note,'长号渐强');
+  assert.equal(plan.clips[0].clip_scene,'随号声推开城门');
+  const song=await call('bgmhub_segments',{bgm_id:100});
+  assert.equal(song.arc,'由紧张转向开阔');
+  assert.equal(song.segments[1].feeling,'振奋');
+  assert.equal(plan.clips[0].segments.find(s=>s.number===2).scene_note,'门外的队伍踏上石阶');
+  assert.equal(plan.clips[0].segments.find(s=>s.number===2).risk,'疑似齐喊');
+  assert.equal(plan.joins[0].listening.note,'号声刚收，低鼓接上');
+  assert.equal(plan.joins[0].listening.incoming.during,'低鼓');
+  const moved=await mix([phases[0],{...phases[1],at_ms:9100}]);
+  assert.equal(moved.joins[0].listening.note,null);
+  assert.equal(moved.joins[0].listening.incoming,null);
+  assert.equal(moved.joins[0].listening.outgoing.during,'齐收');
+  const shorter=await mix(phases,600);
+  assert.equal(shorter.clips[0].clip_note,undefined);
+  assert.equal(shorter.clips[0].clip_scene,undefined);
+  assert.equal(shorter.joins[0].listening,undefined);
+  const switched=await mix([phases[0],{...phases[1],bgm_id:102,at_ms:0,ms:3000}]);
+  assert.equal(switched.joins[0].listening.note,null);
+});
+
 test('automatic search considers the next cut, retains unknowns, and enforces explicit constraints',async()=>{
   const same=[phases[0],{...phases[1],bgm_id:100,at_ms:13000}];
   await assert.rejects(run('bgmhub_stitch',{phases:same}),/相邻换曲/);

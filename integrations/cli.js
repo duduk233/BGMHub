@@ -29,7 +29,9 @@ function brief(result){
   const key=result.clips?'clips':'candidates';
   return {...result,[key]:result[key].map(c=>({
     bgm_id:c.bgm_id,title:c.title,timeline_start_ms:c.timeline_start_ms,timeline_end_ms:c.timeline_end_ms,
-    start_ms:c.start_ms,end_ms:c.end_ms,segments:c.segments.map(s=>s.number),notes:c.segments,alternatives:c.alternatives,url:c.url,
+    start_ms:c.start_ms,end_ms:c.end_ms,...(c.clip_note?{clip_note:c.clip_note}:{}),
+    ...(c.clip_scene?{clip_scene:c.clip_scene}:{}),
+    segments:c.segments.map(s=>s.number),notes:c.segments,alternatives:c.alternatives,url:c.url,
     uncertain:c.uncertain,needsReview:c.needsReview,top_tied:c.top_tied,cue:c.cue,
     pending:[...new Set(c.stages.flatMap(s=>s.pending))]
   }))};

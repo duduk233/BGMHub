@@ -2,6 +2,7 @@
 function libraryView(doc,examples,prefix){
   const game=doc.info.clock==='game_file_7.3';
   const cloud=game&&/^https:\/\//.test(prefix);
+  const localLibrary=game&&!cloud&&doc.tracks.length>0&&doc.tracks.every(t=>typeof t.game_file==='string'&&t.game_file.length);
   if(cloud&&(!prefix.endsWith('/')||doc.tracks.some(t=>!Number.isSafeInteger(t.bgm_id)||
       !['album','game'].includes(t.preview_source))))throw Error('云端试听配置不完整');
   const shortcuts=[['迎战推进',examples[0].request],
@@ -37,7 +38,7 @@ function libraryView(doc,examples,prefix){
   }
   return {
     collection:'千星奇域 7.3',evidenceLabel:'AI 听感',
-    publicView:doc.info.format==='miliastra-web-1',cloud,
+    publicView:doc.info.format==='miliastra-web-1',cloud,localLibrary,
     name:'千星奇域 7.3',bookmarkName:cloud?'千星奇域 7.3 · 云端试听':null,
     note:cloud?'':(game?'游戏音源':doc.alignment?'标注音源与游戏对照':'标注音源')+' · 模型标注，节点时间待实测',
     groups:{'fit.region':'地域意象','fit.element':'元素意象','fit.theme':'主题意象'},

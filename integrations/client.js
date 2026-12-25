@@ -96,12 +96,18 @@ window.__ModuleLoader__.load({
             h('div',{style:{color:'#475970'}},`${id} · ${clock(a)} – ${clock(b)}`,cue.uncertain?' · 待确认':'')),
           h('a',{href:url,target:'_blank',rel:'noreferrer',style:{color:blue,flexShrink:0}},'原曲 ↗')),
         progress(title+' 选段',a,b,player),
+        typeof cue.clip_note==='string'&&h('div',{style:{marginTop:6}},cue.clip_note),
+        typeof cue.clip_scene==='string'&&h('div',{style:{color:'#215f57'}},'画面建议 · '+cue.clip_scene),
         error&&h('div',{role:'alert'},'试听失败，请重试或打开原曲。'),
         inside.length>0&&h('details',{style:{marginTop:5}},
           h('summary',{style:{cursor:'pointer',color:blue}},`AI 听感 · ${inside.length} 段`),
           ...inside.map((p,i)=>h('div',{key:i,style:{...line,marginTop:6,alignItems:'baseline'}},
             h('button',{type:'button',style:{...flat,flexShrink:0},onClick:()=>open().start(Math.max(a,p.start_ms))},'▶ '+clock(Math.max(a,p.start_ms))),
-            h('span',null,typeof p.ai_note==='string'?p.ai_note:'暂无描述')))));
+            h('span',null,typeof p.feeling==='string'&&h('strong',null,p.feeling+' · '),
+              typeof p.ai_note==='string'?p.ai_note:'暂无描述',
+              typeof p.entry==='string'&&typeof p.exit==='string'&&h('small',{style:{display:'block'}},'标注段首 · '+p.entry+'　→　段尾 · '+p.exit),
+              typeof p.scene_note==='string'&&h('small',{style:{display:'block',color:'#215f57'}},'画面建议 · '+p.scene_note),
+              typeof p.risk==='string'&&h('small',{style:{display:'block',color:'#805312'}},p.risk))))));
     }
     // Keep the executable timeline bounded even when reopening edited conversation data.
     function validTimeline({clips,joins,duration_ms:total,crossfade_ms:fade}){
@@ -134,7 +140,9 @@ window.__ModuleLoader__.load({
         report(`正在拼接 ${++count}/${files.size} · ${id}`);
         if(file.size>128*1024*1024)throw Error(`${id} 超过 128 MiB，请用本地 render 导出。`);
         let audio;
-        try{audio=await decoder.decodeAudioData(await file.arrayBuffer())}
+        const inputBytes=await file.arrayBuffer();
+        if(!active())return;
+        try{audio=await decoder.decodeAudioData(inputBytes)}
         catch{throw Error(`${id} 无法解码，请换用 WAV、MP3 或 FLAC。`)}
         if(!active())return;
         if(audio.numberOfChannels>2||audio.sampleRate!==48000)throw Error(`${id} 请使用单声道或立体声原曲。`);
@@ -245,9 +253,19 @@ window.__ModuleLoader__.load({
         const card=h(Card,{key:`${i}:${c.bgm_id}:${c.start_ms}:${c.end_ms}`,cue:c});
         if(!stitched)return card;
         const join=result.joins[i-1],delta=join?.delta_lu;
+        function side(key,name,edge){
+          const exact=join?.listening?.[key]?.during,phrase=join?.phrase_edges?.[key];
+          if(typeof exact==='string')return h('div',null,name+' · '+exact);
+          if(typeof phrase==='string')return h('div',null,name+edge+' · '+phrase);
+          const rows=join?.segment_context?.[key];
+          if(Array.isArray(rows))return rows.map((s,j)=>typeof s?.ai_note==='string'&&
+            h('div',{key:key+j},name+'所在段 · '+s.ai_note));
+        }
         const note=i===0?'':Number.isFinite(delta)?` · 接缝 ${delta>0?'+':''}${delta} LU`:' · 响度待确认';
         return h('div',{key:i},h('div',{style:{padding:'6px 4px',fontSize:13}},
-          `${clock(c.timeline_start_ms)} – ${clock(c.timeline_end_ms)}${note}`,join?.review?' · 建议复听':''),card);
+          `${clock(c.timeline_start_ms)} – ${clock(c.timeline_end_ms)}${note}`,join?.review?' · 建议复听':'',
+          typeof join?.listening?.note==='string'?h('div',null,join.listening.note):
+            join&&h('div',null,side('outgoing','前曲','段尾'),side('incoming','后曲','段首'))),card);
       }
       return h('div',{style:{display:'grid',gridTemplateColumns:'minmax(0,1fr)',gap:6}},
         h('div',{style:{...line,justifyContent:'space-between',flexWrap:'wrap'}},h('strong',null,stitched?

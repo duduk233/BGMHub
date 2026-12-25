@@ -1,6 +1,6 @@
 ---
 name: bgmhub-miliastra
-description: 千星奇域 7.3 找歌、配剧情 BGM 或查曲目分段。结合 AI 听感比较候选，多阶段默认跨曲拼接，返回可在线连听的 BGMHub 时间线。支持独立 CLI、DSH 和 MCP。
+description: 千星奇域 7.3 找歌、配剧情 BGM 或查曲目分段。按情绪变化和对白空间比较候选，复核切点前后的声音。多阶段默认跨曲拼接，返回可在线连听的 BGMHub 时间线。支持独立 CLI、DSH 和 MCP。
 ---
 
 # 千星奇域配乐检索
@@ -11,10 +11,10 @@ description: 千星奇域 7.3 找歌、配剧情 BGM 或查曲目分段。结合
 
 | 操作 | 宿主工具 | 独立 CLI |
 |---|---|---|
-| 标签和预设 | `bgmhub_schema` | `npx -y dsh-plugin-bgmhub-miliastra@1.3.0 schema` |
-| 多阶段跨曲 | `bgmhub_stitch` | `npx -y dsh-plugin-bgmhub-miliastra@1.3.0 stitch query.json --brief` |
-| 单曲连续 | `bgmhub_search` | `npx -y dsh-plugin-bgmhub-miliastra@1.3.0 search query.json --brief` |
-| 全曲拆段 | `bgmhub_segments` | `npx -y dsh-plugin-bgmhub-miliastra@1.3.0 segments 10128` |
+| 标签和预设 | `bgmhub_schema` | `npx -y dsh-plugin-bgmhub-miliastra@1.4.0 schema` |
+| 多阶段跨曲 | `bgmhub_stitch` | `npx -y dsh-plugin-bgmhub-miliastra@1.4.0 stitch query.json --brief` |
+| 单曲连续 | `bgmhub_search` | `npx -y dsh-plugin-bgmhub-miliastra@1.4.0 search query.json --brief` |
+| 全曲拆段 | `bgmhub_segments` | `npx -y dsh-plugin-bgmhub-miliastra@1.4.0 segments 10128` |
 
 `query.json` 代表新建的临时 UTF-8 JSON 文件，内容就是工具参数；避免覆盖已有文件。也可将路径换为 `-`，由标准输入传入 JSON。不要将用户原话拼成 shell 命令。`--brief` 保留听感、段号、时间和链接，去掉它可看详细打分与覆盖。单曲示例：`{"phases":[{"ms":20000,"prefer":["紧张"]}],"limit":3}`；指定连续预设用 `{"scene":21}`，二者互斥。数字曲目 ID 按需求替换。
 
@@ -34,11 +34,24 @@ CLI 从 https://bgm.070077.xyz/ 获取并校验索引，在本机检索。把曲
 4. **找反例再决定。** 对照相邻两幕，确认转折是否提前、爆发是否留到该处、结尾是否符合余韵。例如“安宁而有希望”可比较稀疏上行、逐渐转暖与孤寂下沉的差别。若听感缺失、矛盾或只写“疑似”，保留不确定性；未提及不等于没有。必要时用 `bgmhub_segments` 查上下文，或只对薄弱阶段用 `bgmhub_search` 补查 3 个候选。旧工具若不支持 `alternatives`，省略它并按此法补查。不得把未返回的候选说成已比较。
 5. **核对最终方案。** 主选合适就沿用原结果。若备选明显更贴合，把最终保留的每段 `bgm_id` 和 `at_ms`（取对应 `start_ms`）写回原 `phases`，保留时长、标签、硬条件、曲目限制及淡化，去掉 `alternatives`，重跑 `bgmhub_stitch`。检查最终 `clips`、`joins` 的共同音色和响度差，确认没有新增待判或相邻换曲冲突。备选的接缝未验证；不可手改时间线或拿旧链接交付新组合。复算失败时保留可用原案并点明限制。
 
+## 怎么判断交接
+
+先按演出时间定位每个切点，再逐侧核对原曲时间。对需要观众听清的台词，先看这个时段有哪些前景声，再决定是否换段。全曲走向 `arc` 帮你定位转折，实际取舍看选区内的 `feeling`、`ai_note` 和 `risk`。忽略仅供音源对齐的极短边界。
+
+| 结果中实际有的记录 | 可以据此写什么 |
+|---|---|
+| `joins[].listening.note` | 对应两段按当前窗口合听的结果。换歌、挪起点或调整淡化后，检查新结果是否仍有记录。 |
+| `listening.outgoing` 或 `incoming` | 单曲在窗口中的声音。前曲取 before 和 during，后曲取 during 和 after。缺的一侧继续查下一行。 |
+| `phrase_edges` | 与所选原曲端点重合的段尾或段首。前曲的段尾可能在淡出结束时，不能当作淡出开始。 |
+| `segment_context` | 切点所在乐段的特征。用“前段以短弦推进，后段转为长音，建议连听第 15 秒前后”这样的表述，避免声称两曲落拍吻合。 |
+
+交接不顺时先找起音更清楚或收尾更完整的选区。若冲突来自两条前景旋律同时在唱，降低全段音量仍可能保留冲突。优先试换段或直切。只有强弱差妨碍剧情时再建议调全段音量。游戏内只给渐入渐出开关建议，毫秒重叠只用于网页试听和导出。
+
 ## 多阶段示例
 
 「千星奇域找歌。15 秒前是危机逼近，15–25 秒支援到达，25–40 秒激烈战斗，40–50 归于安宁，充满希望。」
 
-用 `bgmhub_stitch`。相邻时间点相减得到 15、10、15、10 秒。这里建议 0.8 秒交叉淡化，需说明这是选用的过渡。第 3 段是战斗，不能套用连续原曲预设 `scene:21`。词表没有“希望”，用平静、治愈、温柔、开阔近似表达，提醒复听。
+用 `bgmhub_stitch`。相邻时间点相减得到 15、10、15、10 秒。示例用 0.8 秒交叉淡化试听，游戏内可试开启渐入渐出。第 3 段是战斗，不能套用连续原曲预设 `scene:21`。词表没有“希望”，用平静、治愈、温柔、开阔近似表达，提醒复听。
 
 ```json
 {
@@ -59,6 +72,9 @@ CLI 从 https://bgm.070077.xyz/ 获取并校验索引，在本机检索。把曲
 
 - 时间单位为整数毫秒，缺少关键时长先确认。明确限定才放 `must` 或 `exclude`，一般偏好放 `prefer`。能量用字符串 `0`、`1`、`2` 表示低、中、高。无结果时说明原因，获得同意后再松动硬条件。
 - 拼接支持 2–6 段，默认相邻换曲、直接切换。允许同曲剪接时可设 `tracks:"any"`。固定片段填写 `bgm_id`、`at_ms`，保持阶段 `ms` 不变。淡化从切点开始，前曲额外取尾音，总长保持不变。
+- 有 `clip_note` 时优先描述该选区。每处交接用一两句串起前曲尚未收完的声音、后曲最先听见的声音和动势变化。优先读 `joins[].listening.note`。若只有单曲观察，前曲用 `outgoing.before/during`，后曲用 `incoming.during/after`。前曲窗口结束后的新句、后曲窗口之前的铺垫均在选区外。只有整段记录时，只描述两段的风格差异，不推断落拍、遮挡或实际混合效果。
+- 对白风险参考 `risk`，保留有用的“疑似”线索。写出具体声音与影响，省去“无法确认乐器”等辨认过程。千星奇域内只建议调全段音量或开关渐入渐出，不把试听器的重叠时长或曲线写成游戏参数。
+- 有 `feeling` 时结合 `ai_note` 解释情绪如何变化。将 `scene`、`scene_note` 或选区的 `clip_scene` 当作创作建议，选符合用户剧情的动作，不把示例画面当作出处、已发生的情节或情绪判定依据。
 - 拼接先给最终 `mix_url` 在线连听。按顺序列出演出时间、曲名、ID、原曲起止、段号、`url` 和必要的接缝建议。每幕用一句话把具体听感与剧情连起来，例如“短弦逐渐密起来，适合脚步逼近，把强奏留给增援”。只写实际描述支持的细节，注明依据为 AI 听感。对关键取舍可补一句为何没选另一段，无需罗列所有备选。单曲通常给 1–3 个候选。
 - 标注来自 AI；未知、待判、并列或响度差至少 6 LU 时提醒复听。`top_tied` 是单段并列数，不按 ID 宣称更优。共同音色和响度相近不能保证和声、节拍自然。
-- 保存最终方案可用 `npx -y dsh-plugin-bgmhub-miliastra@1.3.0 plan query.json timeline.bgmhub.json`。网页 ▶ 可直接在线连听。网页导出 WAV 和 DSH 卡片内的整段播放使用已授权的本地原曲。若用户要求导出且已授权本地目录，可用 `npx -y dsh-plugin-bgmhub-miliastra@1.3.0 render timeline.bgmhub.json "音源目录" output.wav`（需 FFmpeg）。核对本地时基和授权。缺音源只交付方案，未实听不声称听过，不推断真机节点参数。
+- 保存最终方案可用 `npx -y dsh-plugin-bgmhub-miliastra@1.4.0 plan query.json timeline.bgmhub.json`。网页 ▶ 可直接在线连听。已连接本机曲库时点「用本机曲库导出 WAV」，再点「合成并下载 WAV」，不用逐首选文件。DSH 卡片单独使用授权文件。若用户要求导出且已授权本地目录，可用 `npx -y dsh-plugin-bgmhub-miliastra@1.4.0 render timeline.bgmhub.json "音源目录" output.wav`（需 FFmpeg）。核对本地时基和授权。缺音源只交付方案，未实听不声称听过，不推断真机节点参数。

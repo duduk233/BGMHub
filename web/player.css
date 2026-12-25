@@ -204,9 +204,6 @@ body:has(.dock:not([hidden])) #toast{bottom:calc(138px + env(safe-area-inset-bot
 #timeline .tonal{background:var(--paper);color:var(--primary)}
 .listen:disabled,.listen:disabled:hover{opacity:1;background:#d7e1ee;color:#697b91;box-shadow:none;cursor:not-allowed}
 #timeline .note{margin-top:7px;overflow-wrap:anywhere}
-#timeline .local-export{font-size:13px;color:var(--primary);margin-top:0}
-#timeline .local-export summary{cursor:pointer;width:fit-content;padding:4px 0}
-#timeline .local-export[open] summary{margin-bottom:8px}
 .timeline-bar{display:flex;gap:3px;position:relative;margin:14px 0}
 .timeline-bar button{min-width:0;flex-basis:0;padding:9px 6px;display:block;overflow:hidden;text-align:left;border-radius:5px;background:var(--container);color:var(--on-container)}
 .timeline-bar button:first-child{border-radius:14px 5px 5px 14px}.timeline-bar button:last-of-type{border-radius:5px 14px 14px 5px}

@@ -4,6 +4,31 @@ const {test}=require('node:test');
 const {clipTransport}=require('../web/transport.js');
 const {sequenceTransport}=require('../web/sequence.js');
 
+test('catalog export loads only requested WAVs, on demand and without redirects',async()=>{
+  const source=require('node:fs').readFileSync(require.resolve('../web/timeline.js'),'utf8');
+  const {libraryFiles}=require('node:vm').runInNewContext(source+'\n;({libraryFiles})',{URL});
+  const base='http://127.0.0.1:18773/player.html';
+  const {signal}=new AbortController();
+  const requests=[];
+  const read=async(url,options)=>{
+    requests.push(url.href);
+    assert.equal(options.signal,signal);
+    assert.equal(options.redirect,'error');
+    return {ok:true,headers:{get:()=>null},arrayBuffer:async()=>new ArrayBuffer(4)};
+  };
+  const files=libraryFiles([2,7],id=>'music/'+id+'.wav',base,signal,read);
+  assert.equal(requests.length,0);
+  assert.equal((await files.get(7).arrayBuffer()).byteLength,4);
+  assert.deepEqual(requests,['http://127.0.0.1:18773/music/7.wav']);
+  for(const invalid of ['//other.invalid/7.wav','7.html','file:///7.wav']){
+    assert.throws(()=>libraryFiles([7],()=>invalid,base,signal,read));
+  }
+  const large=libraryFiles([2],()=>'2.wav',base,signal,async()=>({
+    ok:true,headers:{get:()=>String(129*1024*1024)}
+  }));
+  await assert.rejects(large.get(2).arrayBuffer(),/128 MiB/);
+});
+
 function setup(start=65200,end=115200){
   const events=[],queue=new Map();
   let id=0;

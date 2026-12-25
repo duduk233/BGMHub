@@ -24,10 +24,10 @@ npx skills add https://bgm.070077.xyz
 
 | 演出时间 | 剧情 | 原曲与截取范围（点击定位） |
 |---|---|---|
-| 0–15 秒 | 危机逼近 | [莫夜却非独行 · 0:00–0:15.8](https://bgm.070077.xyz/#clip=10063,0,15800) |
-| 15–25 秒 | 支援到达 | [花与剑的轮舞 · 1:46.5–1:57.3](https://bgm.070077.xyz/#clip=10106,106500,117300) |
-| 25–40 秒 | 激烈战斗 | [星灭光离 · 1:47.6–2:03.4](https://bgm.070077.xyz/#clip=10009,107600,123400) |
-| 40–50 秒 | 归于安宁 | [黄金城的祷颂 · 1:46.75–1:56.75](https://bgm.070077.xyz/#clip=10181,106750,116750) |
+| 0–15 秒 | 危机逼近 | [倾危的判词 · 1:00–1:15.8](https://bgm.070077.xyz/#clip=10086,60000,75800) |
+| 15–25 秒 | 支援到达 | [驭光裁影 · 2:27.6–2:38.4](https://bgm.070077.xyz/#clip=10191,147600,158400) |
+| 25–40 秒 | 激烈战斗 | [流金疾驰 · 2:20–2:35.8](https://bgm.070077.xyz/#clip=10013,140000,155800) |
+| 40–50 秒 | 归于安宁 | [欢夏的存念 · 1:40–1:50](https://bgm.070077.xyz/#clip=10134,100000,110000) |
 
 [在网页中打开并编辑这条时间线 →](https://bgm.070077.xyz/#mix=rescue)
 
@@ -38,18 +38,18 @@ npx skills add https://bgm.070077.xyz
 ### 试跑 CLI
 
 ```sh
-npx -y dsh-plugin-bgmhub-miliastra@1.3.0 stitch --example --brief
+npx -y dsh-plugin-bgmhub-miliastra@1.4.0 stitch --example --brief
 ```
 
 输出这条 50 秒方案的 `mix_url`、每段原曲链接和接缝建议。可直接查看 [SKILL.md](https://bgm.070077.xyz/SKILL.md)，也可以用 `npx skills add duduk233/BGMHub --skill bgmhub-miliastra` 从 GitHub 安装同一份 Skill。
 
 ### DSH 插件与 MCP（可选）
 
-DSH 桌面版在插件安装框输入 `dsh-plugin-bgmhub-miliastra@1.3.0`。DSH Web 或 OpenCode 用户安装 Node.js 22+，按应用选一条命令：
+DSH 桌面版在插件安装框输入 `dsh-plugin-bgmhub-miliastra@1.4.0`。DSH Web 或 OpenCode 用户安装 Node.js 22+，按应用选一条命令：
 
 ```sh
-dsh plugin --profile web add dsh-plugin-bgmhub-miliastra@1.3.0
-opencode mcp add bgmhub -- npx -y dsh-plugin-bgmhub-miliastra@1.3.0
+dsh plugin --profile web add dsh-plugin-bgmhub-miliastra@1.4.0
+opencode mcp add bgmhub -- npx -y dsh-plugin-bgmhub-miliastra@1.4.0
 ```
 
 [安装、参数和 WAV 导出示例](https://github.com/duduk233/BGMHub/blob/main/integrations/README.md) · [选曲 Skill](https://github.com/duduk233/BGMHub/blob/main/skills/bgmhub-miliastra/SKILL.md)
@@ -60,11 +60,11 @@ opencode mcp add bgmhub -- npx -y dsh-plugin-bgmhub-miliastra@1.3.0
 
 **点时间线上方的 ▶ 直接在线听整段**，点阶段跳转，点曲名旁的 ▶ 单听选段。浏览器从站点已接入的曲库播放，提前加载下一首。网络缓冲可能造成短暂停顿；不支持分轨音量的浏览器会直接切换。点「复制链接」分享筛选条件，或「保存方案」下载带原曲时间的 JSON。
 
-要生成音频，展开「用本地原曲导出 WAV」，分批选入已授权的本地 WAV、MP3 或 FLAC（如 `10063.mp3`）。选齐后可试听本地混音，再点「下载 WAV」。调整阶段和淡化时间时会复用已选原曲；清除、重置、退出拼接模式或刷新后释放。文件不会上传。
+已启动千星 7.3 本机曲库服务时，点「用本机曲库导出 WAV」把各段 ID 和起点带到本机播放器，再点「合成并下载 WAV」。本机播放器按需读取游戏录音，无需选文件。没有本机服务时也可保存方案，用 [CLI 与已授权的原曲目录](integrations/README.md#拼接与导出) 导出。公开网站不提供原曲下载。
 
 ### 连续原曲
 
-无需安装插件。打开[「援军抵达」](https://bgm.070077.xyz/#scene=21)，点《厄难之年》的 **全曲 10 段**。蓝色标出第 6–10 段，情绪依次是激昂 → 温柔 → 怀念 → 平静。第 6 段从 1:00 开始，这次只取 **1:05.2–1:55.2**，正好 50 秒。点时间试听各段，点标签查看 AI 听感。书签保存选段的起止时间。
+打开[「援军抵达」](https://bgm.070077.xyz/#scene=21)，点候选曲目的「全曲」查看情绪走向。蓝色标出选用的段落，点时间试听各段，点标签展开声音变化、画面建议、段首和段尾。起止时间可能落在段内，复听时要留意被截掉的起势或收束。
 
 播放器从 **0:00** 计时，进度条只覆盖选段。曲名下方保留原曲起止，波形上的竖线指示当前原曲位置。听感由 AI 生成，剪辑前请复听。
 

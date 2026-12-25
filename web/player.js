@@ -1,7 +1,7 @@
 const api=BgmSearch.prepare(doc),byId=new Map(doc.tracks.map(t=>[api.idOf(t),t]));
 const examples=__SCENES__;
 const view=libraryView(doc,examples,'__AUDIO_DIR__');
-const timelineEnabled=view.publicView&&typeof setupTimeline==='function';
+const timelineEnabled=(view.publicView||view.localLibrary)&&typeof setupTimeline==='function';
 const libraryLinks=sceneLinks(doc,api,examples),scenes=libraryLinks.scenes;
 const $=id=>document.getElementById(id);
 // Keep legacy track IDs alongside exact clip positions; neither affects ranking.
@@ -162,7 +162,7 @@ function draw(){
   }terms.scrollTop=scroll;
 }
 $('reset').onclick=()=>{
-  previous=null;if(mixing)selectedTracks.clear();
+  previous=null;
   $('fade').value='800';apply({phases:[defaults()]},false,mixing);
 };
 $('new').onclick=()=>{phases.push(defaults());index=phases.length-1;draw();search()};
@@ -345,6 +345,7 @@ function segmentBrowser(article,graph,summary,panel,t,a,b){
     const top=el(drawer,'div','','line spread');
     el(top,'strong',`${view.evidenceLabel??'分段标注'} · ${parts.length} 段`);
     el(top,'small',`选段 ${range(a,b)}`);
+    if(t.arc)el(drawer,'p','全曲走向 · '+t.arc,'note');
     const list=el(drawer,'div','','chapter-list');
     for(const [i,p] of parts.entries()){
       const row=el(list,'div','',selected.includes(i+1)?'chapter inside':'chapter');
@@ -359,8 +360,12 @@ function segmentBrowser(article,graph,summary,panel,t,a,b){
       if(selected.includes(i+1)&&(a>p.start_ms||b<p.end_ms)){
         el(title,'small','选用 '+range(Math.max(a,p.start_ms),Math.min(b,p.end_ms)),'cut');
       }
+      if(p.feeling)el(text,'strong',p.feeling);
       if(p.evidence)el(text,'p',p.evidence);
       else if(!tags.length)el(text,'small','无听感描述');
+      if(p.scene_note)el(text,'p',p.scene+' · '+p.scene_note);
+      if(p.entry&&p.exit)el(text,'p','段首 · '+p.entry+'　→　段尾 · '+p.exit);
+      if(p.risk)el(text,'small',p.risk,'caution');
     }
   }
 }
@@ -494,8 +499,10 @@ function card(h,part=null){
     }
   }
   const parts=t.segments.filter(p=>BgmSearch.intersection(p,a,b)>0);
-  const evidence=view.publicView?'':parts.slice(0,2).map(p=>p.evidence).filter(Boolean).join(' ');
+  const selected=t.clip_notes?.find(n=>n.start_ms===a&&n.end_ms===b);
+  const evidence=selected?.note||(view.publicView?'':parts.slice(0,2).map(p=>p.evidence).filter(Boolean).join(' '));
   if(evidence){const note=el(panel,'p');if(view.evidenceLabel)el(note,'strong',view.evidenceLabel+' · ');note.append(evidence)}
+  if(selected?.scene_note)el(panel,'p','画面建议 · '+selected.scene_note);
   const actions=el(panel,'div','','line actions');
   view.actions?.(actions,panel,t,a,b);
   if(view.publicView)btn(actions,'复制片段链接',async()=>{
@@ -551,7 +558,12 @@ function card(h,part=null){
       audition(top,'▶ '+range(p.start_ms,p.end_ms),()=>play(panel,t,p.start_ms,Math.min(playable,p.end_ms)));
       el(top,'small',[view.publicView?view.evidenceLabel:group,({block:'分块起始',track:'曲首',listener:'块内转折'})[p.boundary]].filter(Boolean).join(' · '));
       view.segment?.(top,p);
-      if(p.evidence)el(x,'p',p.evidence);el(x,'small',doc.fields.map((key,i)=>short(key)+' '+(key===api.energyField?(['低','中','高'][p.values[i]]??'?'):p.values[i])).join('　'));
+      if(p.feeling)el(x,'strong',p.feeling);
+      if(p.evidence)el(x,'p',p.evidence);
+      if(p.scene_note)el(x,'p',p.scene+' · '+p.scene_note);
+      if(p.entry&&p.exit)el(x,'p','段首 · '+p.entry+'　→　段尾 · '+p.exit);
+      if(p.risk)el(x,'small',p.risk,'caution');
+      el(x,'small',doc.fields.map((key,i)=>short(key)+' '+(key===api.energyField?(['低','中','高'][p.values[i]]??'?'):p.values[i])).join('　'));
       if(p.task)el(x,'small','任务 '+p.task+' · 段 '+(p.segment+1));
     }
   };
@@ -619,23 +631,23 @@ function halt(){
 $('stop').onclick=halt;
 async function play(panel,t,a,b,at=a,alternate=null){
   const timeline=panel.id==='timeline';
-  const online=timeline&&localMix?.online();
-  const src=online?null:mixing?localMix?.source(timeline?null:api.idOf(t)):alternate??view.audio(t);
-  if(mixing&&!src&&!online)return;
-  const remote=online||/^https?:\/\//i.test(src);
+  const sequence=timeline&&localMix;
+  const src=sequence?null:alternate??view.audio(t);
+  if(mixing&&!src&&!sequence)return;
+  const remote=sequence?view.cloud:/^https?:\/\//i.test(src);
   halt();const id=serial,article=panel.closest('article'),button=article.querySelector('.listen');
-  const audio=online?null:new Audio(),alt=!timeline&&(!!alternate||String(api.idOf(t))!==button.dataset.id);
-  const transport=online?localMix.preview():clipTransport(audio,a,b,paintClip);
+  const audio=sequence?null:new Audio(),alt=!timeline&&(!!alternate||String(api.idOf(t))!==button.dataset.id);
+  const transport=sequence?localMix.preview():clipTransport(audio,a,b,paintClip);
   active={panel,article,button,a,b,remote,track:t,alt,audio,transport,timeline,cursor:article.querySelector('.playhead'),
-    main:!alt&&button.dataset.start===String(a)&&button.dataset.end===String(b),retry:()=>play(panel,t,a,b,online?active.position:at,alternate)};
+    main:!alt&&button.dataset.start===String(a)&&button.dataset.end===String(b),retry:()=>play(panel,t,a,b,sequence?active.position:at,alternate)};
   $('dock').hidden=false;setVolume(+$('volume').value);
-  $('now').title=$('now').textContent=timeline?(online?'整段拼接 · 在线试听':'整段拼接 · 本地试听'):
+  $('now').title=$('now').textContent=timeline?(remote?'整段拼接 · 在线试听':'整段拼接 · 本地试听'):
     [t.title,api.idOf(t),view.label?.(t,alternate)].filter(Boolean).join(' · ');
   $('sourceRange').textContent=(timeline?'演出 ':'原曲 ')+range(a,b);
   $('length').textContent=time(b-a);$('seek').max=b-a;
   paintClip({position:at-a,duration:b-a,state:'loading'});
   try{
-    if(online)return transport.play(at-a);
+    if(sequence)return transport.play(at-a);
     // The desktop preview serves whole files but cannot reliably serve MP3 byte ranges.
     if(!remote&&location.protocol==='oc-preview:'){
       if(cached?.src!==src){
