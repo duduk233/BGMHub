@@ -67,10 +67,10 @@ def timeline_fixture():
     spec['groups'] += json.loads((profile / 'tags.json').read_bytes())['groups']
     fields = [t['id'] for t in spec['tags']] + [
         g['prefix'] + '.' + term for g in spec['groups'] for term in g['terms']]
-    tracks = [dict(bgm_id=i, title=f'示例 {i}', duration_ms=60000, source={},
+    tracks = [dict(bgm_id=i, title=f'示例 {i}', duration_ms=60000, source={}, game_file=f'audio/{i}.wav',
                    segments=[dict(start_ms=0, end_ms=60000, values='2' * len(fields))])
               for i in (101, 102, 103)]
-    doc = dict(info=dict(format='miliastra-web-1', segments=3), spec=spec, fields=fields, tracks=tracks)
+    doc = dict(info=dict(clock='game_file_7.3', description_review=True, segments=3), spec=spec, fields=fields, tracks=tracks)
     _, html = render(doc, profile, audio_prefix='./')
     check = r'''<script>
     try {
@@ -80,30 +80,32 @@ def timeline_fixture():
       $('battle').click();
       expect(location.hash==='#mix=rescue'&&$('timeline')&&$('cards').children.length===5,'four clips');
       expect($('timeline').querySelectorAll('.timeline-bar button').length===4,'timeline');
-      const input=$('timeline').querySelector('input[type=file]');
-      let picks=0,downloads=0;input.click=()=>{picks++};
+      const players=[];
+      window.Audio=class {
+        paused=true;readyState=4;
+        constructor(){players.push(this)}
+        pause(){this.paused=true;this.onpause?.()}
+        play(){this.paused=false;this.onplaying?.();return Promise.resolve()}
+        removeAttribute(){this.src=''} load(){}
+      };
+      let downloads=0;
       HTMLAnchorElement.prototype.click=function(){if(this.hasAttribute('download'))downloads++};
-      const playButtons=[...document.querySelectorAll('#cards .listen')];
-      expect(playButtons.every(b=>b.disabled),'playback disabled before selecting audio');
-      for(const button of playButtons)button.click();
-      expect(!picks&&!active&&!downloads,'play never opens a picker or download');
-      $('timeline').querySelector('button.primary').click();
-      expect(picks===1,'explicit file selection');
-      const id=Number(playButtons[1].dataset.id);
-      const selection=new DataTransfer();selection.items.add(new File([],`${id}.wav`));
-      input.files=selection.files;input.onchange();
-      expect(playButtons[0].disabled&&!playButtons[1].disabled,'partial selection enables its track only');
-      $('timeline').querySelector('.timeline-bar button').click();
-      expect(picks===1&&!active&&!downloads,'jump with incomplete sources stays in the browser');
+      expect(view.localLibrary&&!$('timeline').querySelector('input[type=file]'),'catalog without picker');
+      expect(!players.length&&!active,'no autoplay');
+      $('timeline').querySelectorAll('.timeline-bar button')[3].click();
+      expect(active.position===40000&&active.state==='playing','start at final phase');
+      expect(players.some(p=>p.src===view.audio(byId.get(+document.querySelectorAll('.track .listen')[3].dataset.id))),'local recording');
+      $('stop').click();
+      expect(players.every(p=>!p.src)&&!downloads,'release local sources');
+      players.length=0;
       expect(document.documentElement.scrollWidth<=document.documentElement.clientWidth,'timeline width');
       const cuts=()=>[...document.querySelectorAll('#cards .track .listen')].map(b=>
         Number(b.dataset.end)-Number(b.dataset.start)).join(',');
       expect(cuts()==='15800,10800,15800,10000','fade handles');
       $('fade').value='0';$('fade').onchange();
-      expect(selectedTracks.has(id),'reuse selected files across edits');
+      expect(!$('timeline').querySelector('input[type=file]'),'edit without picker');
       const hash=location.hash;
       $('continuous').click();
-      expect(!selectedTracks.size,'release selected files on exit');
       expect(!$('timeline')&&phases.length===4&&!$('advanced').hidden,'continuous mode');
       openTimeline(hash);
       expect(cuts()==='15000,10000,15000,10000'&&!active,'share direct cuts without autoplay');
@@ -116,20 +118,19 @@ def timeline_fixture():
       expect(!$('timeline')&&$('cards').textContent.includes('相邻换曲'),'restricted tracks');
       $('reset').click();$('new').click();
       expect(!!$('timeline'),'create two stages');
-      const players=[];
-      window.Audio=class {
-        paused=true;readyState=4;
-        constructor(){players.push(this)}
-        pause(){this.paused=true;this.onpause?.()}
-        play(){this.paused=false;this.onplaying?.();return Promise.resolve()}
-        removeAttribute(){this.src=''} load(){}
-      };
-      view.cloud=true;view.audio=t=>`https://library.invalid/${t.bgm_id}.mp3`;
+      view.localLibrary=false;view.cloud=true;view.audio=t=>`https://library.invalid/${t.bgm_id}.mp3`;
       $('battle').click();
       const online=$('timeline').querySelector('.listen');
-      const picker=$('timeline').querySelector('input[type=file]');picker.click=()=>{picks++};
+      expect(!$('timeline').querySelector('input[type=file]'),'no cloud picker');
+      const target=new URL($('timeline').querySelector('a').href);
+      expect(target.origin==='http://127.0.0.1:18773'&&target.hash.startsWith('#mix='),'local handoff');
+      const pinned=JSON.parse(decodeURIComponent(target.hash.slice(5)));
+      const buttons=[...document.querySelectorAll('#cards .track .listen')];
+      expect(pinned.crossfade_ms===800&&pinned.phases.length===buttons.length&&pinned.phases.every((p,i)=>
+        p.bgm_id===+buttons[i].dataset.id&&p.at_ms===+buttons[i].dataset.start),'keep all source positions');
+      openTimeline(target.hash);expect(cuts()==='15800,10800,15800,10000','pinned replay');
       expect(!players.length&&!online.disabled,'no media until play');
-      online.click();
+      $('timeline').querySelector('.listen').click();
       expect(players.length===2&&active.state==='playing'&&players[1].paused,'play and preload next');
       expect(players[0].src===view.audio(byId.get(+document.querySelector('.track .listen').dataset.id)),'bound library');
       players[0].currentTime+=15;players[0].ontimeupdate();
@@ -140,7 +141,7 @@ def timeline_fixture():
       expect(active.position===25000&&active.state==='paused','seek across tracks');
       $('stop').click();expect(players.every(a=>!a.src),'release cloud tracks');
       document.querySelector('.track .listen').click();
-      expect(active.audio.src.startsWith('https://library.invalid/')&&picks===1&&!downloads,'play a single library clip');
+      expect(active.audio.src.startsWith('https://library.invalid/')&&!downloads,'play a single library clip');
       $('stop').click();
       document.body.dataset.check='passed';
     }catch(e){document.body.dataset.failure=e.message}
