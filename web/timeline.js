@@ -327,6 +327,8 @@ function gainControls(box,plan,segments,changed){
     el(jump,'span',String(i+1).padStart(2,'0'),'mix-index');
     el(jump,'span',title,'mix-title');
     const range=el(row,'input');
+    range.setAttribute('aria-orientation','vertical');
+    range.title=name+'音量，上推增大，下拉减小';
     const label=el(row,'label','','mix-percent');
     const number=el(label,'input');
     el(label,'span','%');
@@ -349,6 +351,9 @@ function gainControls(box,plan,segments,changed){
     number.onblur=()=>sync();
     return {range,number,row};
   });
+  const scale=el(grid,'div','','mix-scale');
+  scale.setAttribute('aria-hidden','true');
+  for(let v=maxGain;v>=0;v-=100)el(scale,'span',v+'%');
   const output=el(area,'section','','mix-master');
   const info=el(output,'div','','line spread');
   el(info,'strong','整段输出');

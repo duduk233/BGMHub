@@ -164,9 +164,11 @@ def timeline_fixture():
       const rect=e=>e.getBoundingClientRect();
       const faders=rect(document.querySelector('.mix-faders')),output=rect(document.querySelector('.mix-master'));
       const strips=[...document.querySelectorAll('.mix-strip')];
-      expect(strips.length===4&&strips.every((row,i)=>!i||rect(row).top>=rect(strips[i-1]).bottom-1),'one level per row');
-      expect(gainInputs().every((input,i)=>rect(input).width>=72&&
-        rect(input).right<=rect(strips[i].querySelector('.mix-percent')).left),'fader track and number do not overlap');
+      expect(strips.length===4&&strips.every((strip,i)=>!i||rect(strip).left>=rect(strips[i-1]).right-1),'side by side channels');
+      expect(gainInputs().every((input,i)=>input.getAttribute('aria-orientation')==='vertical'&&
+        getComputedStyle(input).writingMode==='vertical-lr'&&getComputedStyle(input).direction==='rtl'&&
+        rect(input).height>=120&&rect(input).width>=40&&rect(input).bottom<=rect(strips[i].querySelector('.mix-percent')).top),
+        'vertical faders increase upward with numeric controls below');
       expect(document.querySelector('.mix-master #fade')&&$('timeline').textContent.includes('9.6 MB'),'output information');
       expect(document.querySelector('.mix-master').contains($('fade')),'fade stays with output controls');
       expect(output.left>=faders.right||output.top>=faders.bottom,'separate output and faders');
@@ -201,6 +203,14 @@ def timeline_fixture():
       $('drop').click();expect(values()==='0,100,100','keep levels with correct stage after removal');
       openTimeline(mixed);
       expect(values()==='175,0,100,100'&&document.querySelector('.mix-master input').checked,'load shared mix');
+      openTimeline(timelineHash({...fixed,phases:[...fixed.phases,...fixed.phases,...fixed.phases]}));
+      const six=gainInputs();
+      expect(six.length===6&&six.every((input,i)=>rect(input).width>=40&&
+        (!i||rect(input).left>=rect(six[i-1]).right)),'six independent vertical faders');
+      set(six[5],300);
+      expect(values()==='100,100,100,100,100,300'&&document.documentElement.scrollWidth<=document.documentElement.clientWidth,
+        'sixth channel full gain fits');
+      openTimeline(mixed);
       expect(!players.length&&!active&&!downloads,'no automatic download for adjusted link');
       expect(document.documentElement.scrollWidth<=document.documentElement.clientWidth,'mixer width');
       expect(['continuous','cross','battle'].every(id=>$(id).scrollWidth<=$(id).clientWidth+1),'single-line mode controls');
