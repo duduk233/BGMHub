@@ -30,19 +30,12 @@ def template_source(profile, *, timeline=False):
     view=text(profile/'view.js')
     player=text(WEB/'transport.js')+'\n'+text(WEB/'player.js')
     game=profile.resolve()==(HUB/'libraries/miliastra').resolve()
-    if game:
-        # DSH loads one self-contained client script. Embed the same PCM mixer here.
+    if game or timeline:
+        # The site and DSH use the same floating-point mixer and WAV encoder.
         client=text(HUB/'integrations/client.js')
         mixer,=re.findall(r'// BEGIN shared browser mixer\n(.*?)// END shared browser mixer',client,re.S)
-    if game or timeline:
-        # A streaming-only library uses the native decks without the WAV mixer.
-        controls=text(WEB/'timeline.js')
-        if not game:
-            controls,count=re.subn(r' *// BEGIN game export\n.*? *// END game export\n','',controls,flags=re.S)
-            if count!=2:
-                raise ValueError('Missing game export boundaries')
-        player='\n'.join([text(HUB/'integrations/stitch.js'),'const clock=ms=>time(ms);',mixer if game else '',
-                          text(WEB/'sequence.js'),controls,player])
+        player='\n'.join([text(HUB/'integrations/stitch.js'),'const clock=ms=>time(ms);',mixer,
+                          text(WEB/'sequence.js'),text(WEB/'timeline.js'),player])
     for name in re.findall(r'__([A-Z]+)__',view):
         view=view.replace(f'__{name}__',inline(json.loads(text(profile/(name.lower()+'.json')))))
     return (text(WEB/'library.html').replace('__LICENSE__',text(HUB/'LICENSE'))

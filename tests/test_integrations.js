@@ -205,6 +205,10 @@ test('DSH timeline: local selection, exact offsets and fade, seek, replay, relea
     load(){}
   }
   class OfflineAudioContext {
+    createBuffer(numberOfChannels,length){
+      const data=Array.from({length:numberOfChannels},()=>new Float32Array(length));
+      return {numberOfChannels,length,getChannelData:ch=>data[ch]};
+    }
     async decodeAudioData(file){
       decoded.push(file.name);
       const samples=new Float32Array(file.short?1:48*6);

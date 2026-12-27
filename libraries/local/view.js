@@ -4,7 +4,7 @@ function libraryView(doc,examples,prefix){
   const pv=doc.info.format==='genshin-pv-web-1';
   return {
     name:doc.info.name??'本地曲库',note:pv?'使用专辑原曲时间':'未标注的属性为未知',
-    publicView:pv,cloud:pv,shareOnly:pv,clock:pv?'专辑原曲':undefined,fullTrack:pv,
+    publicView:pv,cloud:pv,cloudPrefix:pv?prefix:null,clock:pv?'专辑原曲':undefined,fullTrack:pv,
     evidenceLabel:pv?'AI 听感':undefined,
     collection:versioned?doc.info.name:null,
     browseFirst:versioned,
@@ -21,6 +21,7 @@ function libraryView(doc,examples,prefix){
         return '这些区间缺少所选标签的标注，无法据此区分听感';
     },
     badge:t=>t.segments.length?'':'未标注',
+    mixKey:id=>pv&&/^genshin-pv-[1-7]\.\d$/.test(id)?id.slice(11)+'.ogg':null,
     audio:t=>pv?prefix+encodeURIComponent(t.source.version)+'.ogg':
       prefix+t.source_file.split('/').map(encodeURIComponent).join('/')
   };

@@ -93,20 +93,20 @@ window.__ModuleLoader__.load({
           h('button',{type:'button','aria-label':label,onClick:toggle,style:{...flat,background:blue,color:'white',borderRadius:'50%',width:42,height:42,flexShrink:0,fontSize:17}},playing?'Ⅱ':'▶'),
           h('div',{style:{flex:1,minWidth:0,overflowWrap:'anywhere'}},
             h('strong',{style:{fontSize:15}},title),
-            h('div',{style:{color:'#475970'}},`${id} · ${clock(a)} – ${clock(b)}`,cue.uncertain?' · 待确认':'')),
+            h('div',{style:{color:'#475970'}},`${id}　${clock(a)} – ${clock(b)}`,cue.uncertain?'　待确认':'')),
           h('a',{href:url,target:'_blank',rel:'noreferrer',style:{color:blue,flexShrink:0}},'原曲 ↗')),
         progress(title+' 选段',a,b,player),
         typeof cue.clip_note==='string'&&h('div',{style:{marginTop:6}},cue.clip_note),
-        typeof cue.clip_scene==='string'&&h('div',{style:{color:'#215f57'}},'画面建议 · '+cue.clip_scene),
+        typeof cue.clip_scene==='string'&&h('div',{style:{color:'#215f57'}},'画面建议　'+cue.clip_scene),
         error&&h('div',{role:'alert'},'试听失败，请重试或打开原曲。'),
         inside.length>0&&h('details',{style:{marginTop:5}},
-          h('summary',{style:{cursor:'pointer',color:blue}},`AI 听感 · ${inside.length} 段`),
+          h('summary',{style:{cursor:'pointer',color:blue}},`AI 听感　${inside.length} 段`),
           ...inside.map((p,i)=>h('div',{key:i,style:{...line,marginTop:6,alignItems:'baseline'}},
             h('button',{type:'button',style:{...flat,flexShrink:0},onClick:()=>open().start(Math.max(a,p.start_ms))},'▶ '+clock(Math.max(a,p.start_ms))),
-            h('span',null,typeof p.feeling==='string'&&h('strong',null,p.feeling+' · '),
+            h('span',null,typeof p.feeling==='string'&&h('strong',null,p.feeling+'　'),
               typeof p.ai_note==='string'?p.ai_note:'暂无描述',
-              typeof p.entry==='string'&&typeof p.exit==='string'&&h('small',{style:{display:'block'}},'标注段首 · '+p.entry+'　→　段尾 · '+p.exit),
-              typeof p.scene_note==='string'&&h('small',{style:{display:'block',color:'#215f57'}},'画面建议 · '+p.scene_note),
+              typeof p.entry==='string'&&typeof p.exit==='string'&&h('small',{style:{display:'block'}},'标注段首　'+p.entry+'　→　段尾　'+p.exit),
+              typeof p.scene_note==='string'&&h('small',{style:{display:'block',color:'#215f57'}},'画面建议　'+p.scene_note),
               typeof p.risk==='string'&&h('small',{style:{display:'block',color:'#805312'}},p.risk))))));
     }
     // Keep the executable timeline bounded even when reopening edited conversation data.
@@ -123,47 +123,90 @@ window.__ModuleLoader__.load({
       return cursor===total;
     }
     // BEGIN shared browser mixer
-    // Decode one source at a time. Only the requested intervals survive in the WAV.
-    // Offsets are integral frames at 48 kHz. Both sides of a join write to the same frames.
-    async function mixFiles({clips,duration_ms:total,crossfade_ms:fade},files,active,report){
-      if(!window.OfflineAudioContext)throw Error('当前环境无法解码音频，请用本地 render 导出。');
-      const decoder=new window.OfflineAudioContext(2,1,48000);
-      const bytes=total*48*4,buffer=new ArrayBuffer(44+bytes),wav=new DataView(buffer);
+    // One decode per source. Keep just the faded intervals, in floating point.
+    // The overlap is at most one stage, so at most two clips contribute per frame.
+    async function decodeMix({clips,crossfade_ms:fade},files,active,report){
+      if(!window.OfflineAudioContext)throw Error('浏览器不支持音频合成，请换用支持 Web Audio 的浏览器。');
+      const decoder=new window.OfflineAudioContext(2,1,48000),parts=[];
+      let count=0;
+      for(const [id,file] of files){
+        if(!active())return;
+        report(`正在准备音频 ${++count}/${files.size}　曲目 ${id}`);
+        if(file.size>128*1024*1024)throw Error(`${id} 超过 128 MiB，请用本地 render 导出。`);
+        let source;
+        const inputBytes=await file.arrayBuffer();
+        if(!active())return;
+        try{source=await decoder.decodeAudioData(inputBytes)}
+        catch{throw Error(`${id} 无法解码，请使用支持该音频格式的浏览器。`)}
+        if(!active())return;
+        if(source.numberOfChannels>2||source.sampleRate!==48000)throw Error(`${id} 请使用单声道或立体声原曲。`);
+        for(const [i,c] of clips.entries()){
+          if(c.bgm_id!==id)continue;
+          if(source.length<c.end_ms*48)throw Error(`${id} 长度不足，需要到 ${clock(c.end_ms)}。`);
+          const start=c.start_ms*48,length=(c.end_ms-c.start_ms)*48,offset=c.timeline_start_ms*48;
+          const body=(c.timeline_end_ms-c.timeline_start_ms)*48,overlap=i?fade*48:0;
+          const audio=decoder.createBuffer(source.numberOfChannels,length,48000);
+          let peak=0;
+          for(let ch=0;ch<audio.numberOfChannels;ch++){
+            const data=audio.getChannelData(ch);
+            data.set(source.getChannelData(ch).subarray(start,start+length));
+            for(let j=0;j<overlap;j++)data[j]*=j/overlap;
+            for(let j=overlap;j<body;j++)peak=Math.max(peak,Math.abs(data[j]));
+            for(let j=body;j<length;j++)data[j]*=(length-j)/(length-body);
+          }
+          parts[i]={audio,offset,body,overlap,peak};
+        }
+      }
+      return parts;
+    }
+    function mixChannel(part,ch){
+      return part.audio.getChannelData(Math.min(ch,part.audio.numberOfChannels-1));
+    }
+    // Only the overlaps need rescanning on a fader move. Measure the sum, including
+    // phase cancellation, before applying one master trim to both stereo channels.
+    function mixLevels(parts,percent=parts.map(()=>100),normalize=false){
+      const gains=percent.map(v=>v/100);
+      let peak=0;
+      for(const [i,p] of parts.entries()){
+        peak=Math.max(peak,p.peak*gains[i]);
+        if(!p.overlap)continue;
+        const prev=parts[i-1];
+        for(let ch=0;ch<2;ch++){
+          const a=mixChannel(prev,ch),b=mixChannel(p,ch);
+          for(let j=0;j<p.overlap;j++)
+            peak=Math.max(peak,Math.abs(a[prev.body+j]*gains[i-1]+b[j]*gains[i]));
+        }
+      }
+      if(!Number.isFinite(peak))throw Error('音频采样值无效。');
+      const scale=peak>0&&normalize?10**(-1/20)/peak:peak>1?1/peak:1;
+      return {peak,scale,gains:gains.map(g=>g*scale)};
+    }
+    function mixWav(parts,{gains}){
+      const last=parts[parts.length-1],bytes=(last.offset+last.body)*4;
+      const buffer=new ArrayBuffer(44+bytes),wav=new DataView(buffer);
       const tag=(offset,text)=>{for(let i=0;i<text.length;i++)wav.setUint8(offset+i,text.charCodeAt(i))};
       tag(0,'RIFF');wav.setUint32(4,36+bytes,true);tag(8,'WAVEfmt ');wav.setUint32(16,16,true);
       wav.setUint16(20,1,true);wav.setUint16(22,2,true);wav.setUint32(24,48000,true);
       wav.setUint32(28,192000,true);wav.setUint16(32,4,true);wav.setUint16(34,16,true);
       tag(36,'data');wav.setUint32(40,bytes,true);
-      let count=0;
-      for(const [id,file] of files){
-        if(!active())return;
-        report(`正在拼接 ${++count}/${files.size} · ${id}`);
-        if(file.size>128*1024*1024)throw Error(`${id} 超过 128 MiB，请用本地 render 导出。`);
-        let audio;
-        const inputBytes=await file.arrayBuffer();
-        if(!active())return;
-        try{audio=await decoder.decodeAudioData(inputBytes)}
-        catch{throw Error(`${id} 无法解码，请换用 WAV、MP3 或 FLAC。`)}
-        if(!active())return;
-        if(audio.numberOfChannels>2||audio.sampleRate!==48000)throw Error(`${id} 请使用单声道或立体声原曲。`);
-        for(const [i,c] of clips.entries()){
-          if(c.bgm_id!==id)continue;
-          if(audio.length<c.end_ms*48)throw Error(`${id} 长度不足，需要到 ${clock(c.end_ms)}。`);
-          const start=c.start_ms*48,length=(c.end_ms-c.start_ms)*48,offset=c.timeline_start_ms*48;
-          const body=(c.timeline_end_ms-c.timeline_start_ms)*48,overlap=fade*48;
-          for(let ch=0;ch<2;ch++){
-            const input=audio.getChannelData(Math.min(ch,audio.numberOfChannels-1));
-            for(let j=0,at=44+4*offset+2*ch;j<length;j++,at+=4){
-              const gain=i&&j<overlap?j/overlap:j>=body?(length-j)/overlap:1;
-              const sample=wav.getInt16(at,true)+Math.round(input[start+j]*32768*gain);
-              wav.setInt16(at,Math.max(-32768,Math.min(32767,sample)),true);
-            }
+      for(const [i,p] of parts.entries()){
+        const prev=parts[i-1];
+        for(let ch=0;ch<2;ch++){
+          const input=mixChannel(p,ch),tail=p.overlap?mixChannel(prev,ch):null;
+          for(let j=0,at=44+4*p.offset+2*ch;j<p.body;j++,at+=4){
+            let sample=input[j]*gains[i];
+            if(j<p.overlap)sample+=tail[prev.body+j]*gains[i-1];
+            wav.setInt16(at,Math.max(-32768,Math.min(32767,Math.round(sample*32768))),true);
           }
         }
       }
       return new Blob([buffer],{type:'audio/wav'});
     }
     // END shared browser mixer
+    async function mixFiles(plan,files,active,report){
+      const parts=await decodeMix(plan,files,active,report);
+      if(parts&&active())return mixWav(parts,mixLevels(parts));
+    }
     function Timeline({plan}){
       const {clips,duration_ms:total}=plan;
       const input=React.useRef(null),job=React.useRef(null),url=React.useRef(null);
@@ -210,7 +253,7 @@ window.__ModuleLoader__.load({
       const main={...flat,background:blue,color:'white',borderRadius:24,padding:'10px 16px',fontWeight:600};
       return h('section',{'aria-label':'拼接音乐卡片',style:{background:'#e3eeff',color:'#192e4b',borderRadius:20,padding:14,fontSize:13}},
         h('div',{style:{...line,flexWrap:'wrap'}},
-          h('strong',{style:{fontSize:16,flex:'1 1 145px',overflowWrap:'anywhere'}},`${n+1}/${clips.length} · ${clips[n].title}`),
+          h('strong',{style:{fontSize:16,flex:'1 1 145px',overflowWrap:'anywhere'}},`${n+1}/${clips.length}　${clips[n].title}`),
           h('input',{type:'file',ref:input,hidden:true,multiple:true,accept:'.wav,.mp3,.flac',onChange:select,'aria-label':'选择本地原曲'}),
           src?h('button',{type:'button',style:main,onClick:player.toggle},action):
             h('button',{type:'button',style:main,onClick:pick,disabled:!!job.current},job.current?'拼接中…':files.current.size?'补选原曲':'选择原曲')),
@@ -221,7 +264,7 @@ window.__ModuleLoader__.load({
           ...clips.map((c,i)=>h('button',{type:'button',key:i,'aria-current':i===n?'step':undefined,
             onClick:()=>player.seek(c.timeline_start_ms),title:c.title,
             style:{...flat,fontSize:12,background:i===n?'#fff':'transparent',borderRadius:10,padding:8,textAlign:'left',overflowWrap:'anywhere'}},
-            h('strong',null,clock(c.timeline_start_ms)),` · ${c.bgm_id}`,h('div',null,c.title)))),
+            h('strong',null,clock(c.timeline_start_ms)),`　${c.bgm_id}`,h('div',null,c.title)))),
         h('div',{style:{...line,flexWrap:'wrap',marginTop:9}},
           src?h('a',{href:src,download:'BGMHub-mix.wav',style:flat},'下载 WAV'):
             h('span',{role:'status',style:{flex:'1 1 155px'}},status||`可多选授权原曲，如 ${ids[0]}.wav。仅在本机拼接。`),
@@ -231,15 +274,15 @@ window.__ModuleLoader__.load({
     }
     function Row({block,toolName,inspect}){
       const text=block.content?.filter(x=>x.type==='text').map(x=>x.text).join('\n')??'';
-      const fallback=label=>h('details',null,h('summary',null,'BGMHub · '+label),h('pre',{style:{whiteSpace:'pre-wrap'}},text));
-      if(!('kind' in block))return h('span',null,'BGMHub · 正在检索…');
+      const fallback=label=>h('details',null,h('summary',null,'BGMHub　'+label),h('pre',{style:{whiteSpace:'pre-wrap'}},text));
+      if(!('kind' in block))return h('span',null,'BGMHub　正在检索…');
       if(block.error?.code==='interrupted')return fallback('已停止');
       if(block.isError||block.error)return fallback('检索失败');
       let result;
       try{result=JSON.parse(text)}catch{return fallback('查看结果')}
       const stitched=toolName==='bgmhub_stitch'&&result?.format==='bgmhub-stitch-1';
       const list=stitched?result.clips:toolName==='bgmhub_segments'&&Array.isArray(result?.segments)?result.segments.map(p=>({
-        ...p,title:`${result.title} · 第 ${p.number} 段`,bgm_id:result.bgm_id,segments:[p]})):result?.candidates;
+        ...p,title:`${result.title}　第 ${p.number} 段`,bgm_id:result.bgm_id,segments:[p]})):result?.candidates;
       if(!Array.isArray(list)||list.length>50||!list.every(c=>valid(c)&&Number.isSafeInteger(c.bgm_id)&&c.bgm_id>0&&
         typeof c.title==='string'&&Array.isArray(c.segments)))return fallback('查看结果');
       if(!list.length)return fallback('没有符合条件的片段');
@@ -255,21 +298,21 @@ window.__ModuleLoader__.load({
         const join=result.joins[i-1],delta=join?.delta_lu;
         function side(key,name,edge){
           const exact=join?.listening?.[key]?.during,phrase=join?.phrase_edges?.[key];
-          if(typeof exact==='string')return h('div',null,name+' · '+exact);
-          if(typeof phrase==='string')return h('div',null,name+edge+' · '+phrase);
+          if(typeof exact==='string')return h('div',null,name+'　'+exact);
+          if(typeof phrase==='string')return h('div',null,name+edge+'　'+phrase);
           const rows=join?.segment_context?.[key];
           if(Array.isArray(rows))return rows.map((s,j)=>typeof s?.ai_note==='string'&&
-            h('div',{key:key+j},name+'所在段 · '+s.ai_note));
+            h('div',{key:key+j},name+'所在段　'+s.ai_note));
         }
-        const note=i===0?'':Number.isFinite(delta)?` · 接缝 ${delta>0?'+':''}${delta} LU`:' · 响度待确认';
+        const note=i===0?'':Number.isFinite(delta)?`　接缝 ${delta>0?'+':''}${delta} LU`:'　响度待确认';
         return h('div',{key:i},h('div',{style:{padding:'6px 4px',fontSize:13}},
-          `${clock(c.timeline_start_ms)} – ${clock(c.timeline_end_ms)}${note}`,join?.review?' · 建议复听':'',
+          `${clock(c.timeline_start_ms)} – ${clock(c.timeline_end_ms)}${note}`,join?.review?'　建议复听':'',
           typeof join?.listening?.note==='string'?h('div',null,join.listening.note):
             join&&h('div',null,side('outgoing','前曲','段尾'),side('incoming','后曲','段首'))),card);
       }
       return h('div',{style:{display:'grid',gridTemplateColumns:'minmax(0,1fr)',gap:6}},
         h('div',{style:{...line,justifyContent:'space-between',flexWrap:'wrap'}},h('strong',null,stitched?
-          `拼接 · ${clock(result.duration_ms)} · ${result.crossfade_ms?result.crossfade_ms+' ms 淡化':'直接切换'}`:`BGMHub · ${list.length} 段`),
+          `拼接　${clock(result.duration_ms)}　${result.crossfade_ms?result.crossfade_ms+' ms 淡化':'直接切换'}`:`BGMHub　${list.length} 段`),
           stitched&&h('button',{type:'button',onClick:save,style:flat},'保存剪辑方案'),
           inspect&&h('button',{type:'button',onClick:()=>inspect(),style:{...flat,color:'inherit'}},'详情')),
         stitched&&h(Timeline,{key:JSON.stringify(list.map(c=>[c.bgm_id,c.start_ms,c.end_ms,c.timeline_end_ms])),plan:result}),

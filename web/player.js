@@ -80,13 +80,11 @@ document.title=`BGMHub　${view.name}`;
 if(view.intro){$('intro').hidden=false;$('intro').textContent=view.intro}
 if(!view.audio){$('shape').parentElement.parentElement.hidden=true;$('shortcuts').hidden=true}
 if(view.collection){$('collection').hidden=false;$('collection').textContent=view.collection}
-if(view.shareOnly){
-  $('restore').hidden=true;
-  $('saveHelp').textContent='书签保留在当前浏览器。拼接后，点「复制链接」分享整段选曲方案。';
-}else if(view.publicView){
-  const restore=$('restore');
-  $('about').querySelector('form').before(restore);
-  restore.querySelector('span').textContent='载入选曲依据';
+if(view.publicView){
+  $('restore').remove();
+  $('record').remove();
+  $('saveHelp').textContent='书签保留在当前浏览器。'+(!timelineEnabled?'在详情里复制片段链接，可分享原曲中的选段。':
+    '拼接后可分段调音，点「下载拼接 WAV」保存整段演出。');
 }
 $('stats').textContent=`${doc.tracks.length} 首`+(doc.info.segments?`　${doc.info.segments.toLocaleString('en-US')} 段`:'');$('stats').title=view.name;
 updateBookmarks();
@@ -140,7 +138,7 @@ if(api.sourceFields.includes('version')){
 function apply(input,keepLocation=false,cross=false,constraints=null){
   const req=libraryLinks.form(input);phases=req.phases;index=0;mode='prefer';
   mixing=cross;
-  if(timelineEnabled)setTimelineConstraints(constraints);
+  if(timelineEnabled)setTimelineConstraints(constraints,true);
   $('ranking').value=req.ranking??'';
   $('q').value=req.query;$('at').value=req.at_ms==null?'':sec(req.at_ms);$('category').value=req.source.category??'';
   trackVersion.value=req.source.version??(req.at_ms!=null?byId.get(req.query)?.source?.version:'')??'';
@@ -230,8 +228,8 @@ let reading=0;
 function clearRecord(){
   reading++;$('recordInfo').replaceChildren();$('loadError').hidden=true;$('loadError').textContent='';
 }
-$('restore').onclick=()=>{$('about').close();$('record').click()};
-$('record').onchange=async e=>{
+if(!view.publicView)$('restore').onclick=()=>{$('about').close();$('record').click()};
+if(!view.publicView)$('record').onchange=async e=>{
   const file=e.target.files[0];if(!file)return;e.target.value='';
   const id=++reading;
   try{
@@ -444,8 +442,8 @@ function explainChoice(article,track,hit,part,criteria){
   const reasons=part?.reasons??recommendationReasons(track,hit.stages,api.energyField);
   const box=el(article,'div','','reasons');
   for(const [i,r] of reasons.entries()){
-    const row=el(box,'div','','reason');
-    const lead=el(row,'div','','line');
+    const row=el(box,part?'details':'div','','reason');
+    const lead=el(row,part?'summary':'div','','line');
     const heading=reasons.length>1?`阶段 ${i+1}`:part?'推荐依据':'选段依据';
     el(lead,'strong',heading);
     const matched=r.matched.slice(0,3).map(m=>`${m.word} ${sec(m.ms)} 秒`);
@@ -455,7 +453,8 @@ function explainChoice(article,track,hit,part,criteria){
       matched.push(`${'低中高'[+energy]}能量 ${sec(ms)} 秒`);
     }
     if(matched.length)el(lead,'span',matched.join('　'));
-    if(r.scene)el(lead,'small','画面建议　'+r.scene);
+    if(r.scene)el(part?row:lead,'small','画面建议　'+r.scene);
+    if(part&&(r.risks.length||r.review.length))el(lead,'small','有复听提示','review');
     if(r.note){
       const p=el(row,'p');
       el(p,'span',r.scope==='clip'?'选区 AI 听感　':`第 ${r.segment} 段 AI 听感　`);
@@ -531,7 +530,7 @@ function card(h,part=null){
   }
   if(h.cue)audition(summary,'峰值 '+sec(h.cue.offset_ms)+' 秒',()=>play(panel,t,Math.max(a,h.cue.at_ms-2000),Math.min(b,h.cue.at_ms+2000)),'mini');
   if(h.uncertain)el(summary,'span','覆盖待判','flag caution');
-  if(timelineEnabled&&(!view.shareOnly||part))explainChoice(article,t,h,part,criteria);
+  if(timelineEnabled&&(!view.fullTrack||part))explainChoice(article,t,h,part,criteria);
   const panel=el(article,'div','','detail');panel.hidden=true;
   segmentBrowser(article,graph,summary,panel,t,a,b,h.stages.at(-1).end_ms);
   if(view.fullTrack){
@@ -606,7 +605,7 @@ function card(h,part=null){
     btn(actions,'原曲定位',()=>play(panel,t,0,playable,a));
   }
   if(!part)btn(actions,'设为前段，比较接缝',()=>{previous=clip;search();$('previous').scrollIntoView({block:'nearest'})},'flat');
-  if(!part&&!view.shareOnly)btn(actions,'导出依据',()=>{
+  if(!part&&!view.publicView)btn(actions,'导出依据',()=>{
     const data=JSON.stringify({info:doc.info,request,candidate:api.describe(h)},null,2);
     const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));
     link.download=`BGM-${encodeURIComponent(id)}-${a}-${b}.json`;link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);

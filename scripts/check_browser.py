@@ -120,6 +120,7 @@ def timeline_fixture():
       expect(!players.length&&!active,'no autoplay');
       $('timeline').querySelectorAll('.timeline-bar button')[3].click();
       expect(active.position===40000&&active.state==='playing','start at final phase');
+      expect(active.track.duration_ms===50000&&active.cursor.style.left==='80%','seek uses the mix clock');
       expect(players.some(p=>p.src===view.audio(byId.get(+document.querySelectorAll('.track .listen')[3].dataset.id))),'local recording');
       $('stop').click();
       expect(players.every(p=>!p.src)&&!downloads,'release local sources');
@@ -146,18 +147,65 @@ def timeline_fixture():
       expect(!$('timeline')&&$('cards').textContent.includes('相邻换曲'),'restricted tracks');
       $('reset').click();$('new').click();
       expect(!!$('timeline'),'create two stages');
-      view.localLibrary=false;view.cloud=true;view.audio=t=>`https://library.invalid/${t.bgm_id}.mp3`;
+      view.localLibrary=false;view.cloud=true;view.cloudPrefix='https://library.invalid/';
+      view.audio=t=>view.cloudPrefix+t.bgm_id+'.mp3';
       $('battle').click();
       const online=$('timeline').querySelector('.listen');
       expect(!$('timeline').querySelector('input[type=file]'),'no cloud picker');
-      const target=new URL($('timeline').querySelector('a').href);
-      expect(target.origin==='http://127.0.0.1:18773'&&target.hash.startsWith('#mix='),'local handoff');
-      const pinned=JSON.parse(decodeURIComponent(target.hash.slice(5)));
-      const buttons=[...document.querySelectorAll('#cards .track .listen')];
-      expect(pinned.crossfade_ms===800&&pinned.phases.length===buttons.length&&pinned.phases.every((p,i)=>
-        p.bgm_id===+buttons[i].dataset.id&&p.at_ms===+buttons[i].dataset.start),'keep all source positions');
-      openTimeline(target.hash);expect(cuts()==='15800,10800,15800,10000','pinned replay');
+      expect(!$('timeline').querySelector('a')&&!$('timeline').textContent.includes('保存方案'),'no handoff');
+      expect($('timeline').textContent.includes('下载拼接 WAV'),'direct mix download');
+      expect(document.querySelectorAll('.reason').length===4,'one reason per phase');
+      expect(cuts()==='15800,10800,15800,10000','preserve fade handles');
       expect(!players.length&&!online.disabled,'no media until play');
+      const gainInputs=()=>[...document.querySelectorAll('.mix-strip input[type=range]')];
+      const values=()=>gainInputs().map(x=>x.value).join(',');
+      const set=(input,v)=>{input.value=v;input.dispatchEvent(new Event('input',{bubbles:true}))};
+      expect(values()==='100,100,100,100'&&!document.querySelector('.mix-master input').checked,'initial levels');
+      const rect=e=>e.getBoundingClientRect();
+      const faders=rect(document.querySelector('.mix-faders')),output=rect(document.querySelector('.mix-master'));
+      const strips=[...document.querySelectorAll('.mix-strip')];
+      expect(strips.length===4&&strips.every((row,i)=>!i||rect(row).top>=rect(strips[i-1]).bottom-1),'one level per row');
+      expect(gainInputs().every((input,i)=>rect(input).width>=72&&
+        rect(input).right<=rect(strips[i].querySelector('.mix-percent')).left),'fader track and number do not overlap');
+      expect(document.querySelector('.mix-master #fade')&&$('timeline').textContent.includes('9.6 MB'),'output information');
+      expect(document.querySelector('.mix-master').contains($('fade')),'fade stays with output controls');
+      expect(output.left>=faders.right||output.top>=faders.bottom,'separate output and faders');
+      if(innerWidth>=1300)expect(output.left>=faders.right,'wide output to the right');
+      if(innerWidth<500)expect(output.top>=faders.bottom,'narrow output below');
+      const reason=document.querySelector('details.reason');
+      expect(!reason.open&&!!reason.querySelector('summary'),'compact rationale');
+      reason.querySelector('summary').click();
+      expect(reason.open&&!!reason.querySelector('p'),'rationale body');
+      reason.querySelector('summary').click();
+      const fade=$('fade');
+      $('continuous').click();
+      expect($('mixOptions').contains(fade),'restore fade on mode change');
+      $('cross').click();
+      expect(document.querySelector('.mix-master #fade')===fade,'reuse same control after switching mode');
+      set(gainInputs()[0],175);
+      expect(document.querySelector('.mix-strip').classList.contains('boost'),'indicate raised gain');
+      set(document.querySelectorAll('.mix-percent input')[1],0);
+      document.querySelector('.mix-master input').click();
+      const mixed=location.hash,criteria=JSON.parse(decodeURIComponent(mixed.slice(5)));
+      expect(criteria.gains.join(',')==='175,0,100,100'&&criteria.normalize,'share gain and normalization');
+      for(const field of [{gains:[100,100]},{gains:[100,0,100,301]},{gains:[100,0,-1,100]},{normalize:'true'}]){
+        let rejected=false;
+        try{openTimeline('#mix='+encodeURIComponent(JSON.stringify({...criteria,...field})))}catch{rejected=true}
+        expect(rejected,'reject invalid levels');
+      }
+      tabs.children[1].click();
+      const chosen=JSON.parse(decodeURIComponent(location.hash.slice(5)));
+      expect(chosen.phases[0].bgm_id&&chosen.gains[0]===175,'share selected plan with levels');
+      $('fade').value='0';$('fade').onchange();
+      expect(values()==='175,0,100,100','keep levels after changing fade');
+      $('drop').click();expect(values()==='0,100,100','keep levels with correct stage after removal');
+      openTimeline(mixed);
+      expect(values()==='175,0,100,100'&&document.querySelector('.mix-master input').checked,'load shared mix');
+      expect(!players.length&&!active&&!downloads,'no automatic download for adjusted link');
+      expect(document.documentElement.scrollWidth<=document.documentElement.clientWidth,'mixer width');
+      expect(['continuous','cross','battle'].every(id=>$(id).scrollWidth<=$(id).clientWidth+1),'single-line mode controls');
+      document.querySelector('.mix-controls .flat').click();
+      expect(location.hash==='#mix=rescue'&&values()==='100,100,100,100','reset to canonical hash');
       $('timeline').querySelector('.listen').click();
       expect(players.length===2&&active.state==='playing'&&players[1].paused,'play and preload next');
       expect(players[0].src===view.audio(byId.get(+document.querySelector('.track .listen').dataset.id)),'bound library');
@@ -165,7 +213,7 @@ def timeline_fixture():
       players[1].currentTime+=0.4;players[1].ontimeupdate();
       expect(active.position===15400&&players[0].volume===0.5&&players[1].volume===0.5,'crossfade at cut');
       $('togglePlay').click();expect(players.every(a=>a.paused),'pause overlap');
-      $('timeline').querySelectorAll('.timeline-bar button')[2].click();
+      document.querySelectorAll('.mix-jump')[2].click();
       expect(active.position===25000&&active.state==='paused','seek across tracks');
       $('stop').click();expect(players.every(a=>!a.src),'release cloud tracks');
       document.querySelector('.track .listen').click();
@@ -193,7 +241,7 @@ def main():
     with TemporaryDirectory(prefix='bgmhub-browser-', ignore_cleanup_errors=True) as tmp:
         page = Path(tmp) / 'check.html'
         page.write_text(page_html, encoding='utf8')
-        for width in (390, 1360):
+        for width in ((320, 390, 1024, 1360) if args.timeline else (390, 1360)):
             result = subprocess.run([browser, '--headless', '--disable-background-networking', '--no-first-run',
                                      f'--user-data-dir={tmp}/profile-{width}', f'--window-size={width},900',
                                      '--dump-dom', page.as_uri()], timeout=45, capture_output=True, check=True)

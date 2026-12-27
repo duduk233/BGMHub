@@ -17,15 +17,16 @@ from web.render import collection_nav,render
 
 
 class LocalTests(unittest.TestCase):
-    def test_public_album_can_bundle_the_timeline_without_game_exports(self):
+    def test_public_album_can_bundle_the_timeline_and_shared_mixer(self):
         profile=project/'libraries/local'
         doc={'info':{'format':'genshin-pv-web-1'}}
         _,plain=render(doc,profile)
         _,page=render(doc,profile,audio_prefix='https://library.invalid/',timeline=True)
         self.assertNotIn('function setupTimeline(',plain)
-        for part in ('function setupTimeline(', 'function sequenceTransport(', 'function prepareStitch('):
+        for part in ('function setupTimeline(', 'function sequenceTransport(', 'function prepareStitch(',
+                     'function libraryFiles(', 'function mixLevels(', '下载拼接 WAV'):
             self.assertIn(part,page)
-        for part in ('function libraryFiles(', 'mixFiles(', '用本机曲库导出', '127.0.0.1:18773'):
+        for part in ('用本机曲库导出', '127.0.0.1:18773'):
             self.assertNotIn(part,page)
 
     @patch.object(catalog,'measure',return_value=(1000,[]))

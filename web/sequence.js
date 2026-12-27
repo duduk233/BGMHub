@@ -120,4 +120,67 @@ function sequenceTransport(plan,source,paint,makeAudio=()=>new Audio(),scheduler
     setVolume(value){volume=value;levels()},
     close(){closed=true;stop('paused');for(const i of decks.keys())release(i)}};
 }
-if(typeof module!=='undefined')module.exports={sequenceTransport};
+// Edited plans play the same cropped buffers and gain coefficients as the WAV.
+// Schedule the entire timeline on the audio clock, independent of UI frame rate.
+function mixTransport(duration,prepare,levels,paint,fail,create=()=>new AudioContext({sampleRate:48000}),scheduler=globalThis){
+  let context,master,origin,frame,closed=false,state='paused',position=0,volume=1,attempt=0;
+  const nodes=new Map();
+  const running=()=>state==='playing'||state==='loading';
+  const show=()=>paint({state,position,duration});
+  function stop(next){
+    attempt++;
+    scheduler.cancelAnimationFrame(frame);
+    for(const {source,gain} of nodes.values()){
+      source.onended=null;source.stop();source.disconnect();gain.disconnect();
+    }
+    nodes.clear();state=next;
+  }
+  function update(){
+    if(state==='playing')position=Math.min(duration,Math.max(position,Math.round((context.currentTime-origin)*1000)));
+  }
+  function tick(){
+    if(closed||state!=='playing')return;
+    update();show();frame=scheduler.requestAnimationFrame(tick);
+  }
+  function setLevels({gains}){
+    for(const [i,node] of nodes)node.gain.gain.setTargetAtTime(gains[i],context.currentTime,0.008);
+  }
+  async function move(ms,play){
+    if(closed)return;
+    position=Math.max(0,Math.min(duration,Math.round(ms)));
+    stop(position===duration?'ended':play?'loading':'paused');show();
+    if(state!=='loading')return;
+    const id=attempt;
+    try{
+      if(!context){
+        context=create();master=context.createGain();master.gain.value=volume;master.connect(context.destination);
+      }
+      const [parts]=await Promise.all([prepare(),context.resume()]);
+      if(closed||id!==attempt||!parts)return;
+      const {gains}=levels();
+      origin=context.currentTime+0.015-position/1000;
+      for(const [i,{audio,offset}] of parts.entries()){
+        const skip=Math.max(0,position*48-offset);
+        if(skip>=audio.length)continue;
+        const source=context.createBufferSource(),gain=context.createGain();
+        source.buffer=audio;gain.gain.value=gains[i];source.connect(gain);gain.connect(master);
+        nodes.set(i,{source,gain});
+        if(i===parts.length-1)source.onended=()=>{
+          if(closed||id!==attempt)return;
+          stop('ended');position=duration;show();
+        };
+        source.start(origin+(offset+skip)/48000,skip/48000);
+      }
+      state='playing';tick();
+    }catch(error){
+      if(closed||id!==attempt)return;
+      stop('error');show();fail(error);
+    }
+  }
+  function play(ms=position){return move(ms===duration?0:ms,true)}
+  return {play,seek:ms=>move(ms,running()),setLevels,
+    toggle(){if(!running())return play();update();stop('paused');show()},
+    setVolume(value){volume=value;if(master)master.gain.value=value},
+    close(){closed=true;stop('paused');context?.close()}};
+}
+if(typeof module!=='undefined')module.exports={sequenceTransport,mixTransport};

@@ -102,7 +102,9 @@ test('versioned public view uses the version while local playback keeps the sour
   assert.equal(web.audio(track),'https://library.invalid/2.0.ogg');
   assert.equal(web.trackLabel(track).title,'2.0 雨');
   assert.equal(web.trackLabel(track).subtitle,'Spring　Rain');
-  assert.ok(web.browseFirst&&web.fullTrack&&web.shareOnly);
+  assert.ok(web.browseFirst&&web.fullTrack&&web.cloud);
+  assert.equal(web.cloudPrefix+web.mixKey('genshin-pv-2.0'),web.audio(track));
+  for(const id of ['../2.0','genshin-pv-2.0?x','genshin-pv-../2.0','2.0',20])assert.equal(web.mixKey(id),null);
 });
 
 test('empty dictionary supports timing and loudness but rejects missing energy',()=>{

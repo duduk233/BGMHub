@@ -19,7 +19,7 @@
 | [skills/bgmhub/](../skills/bgmhub/SKILL.md) | 用当前库的 `--schema` 翻译需求，调用本地 CLI。引擎不处理自由文本意图。 |
 | [web/transport.js](../web/transport.js) | 控制单个试听区间的加载、拖动、暂停、结束与释放。界面只处理片内毫秒，媒体元素使用原曲时间。 |
 | [web/sequence.js](../web/sequence.js) | 整段在线预览。按已配置的曲库和曲目 ID 选择媒体源，用当前曲目的时钟换算演出时间，预载下一首，在接缝处控制两路音量。 |
-| [web/timeline.js](../web/timeline.js) | 千星公开页的跨曲编辑与试听。复用 `integrations/stitch.js` 生成方案，构建时从 DSH 单文件客户端提取同一段本地混音代码。`#mix=` 只携带条件，打开时重新检索。 |
+| [web/timeline.js](../web/timeline.js) | 跨曲编辑、分段音量、试听和 WAV 下载。复用 `integrations/stitch.js` 生成方案，`#mix=` 可选带有按阶段顺序记录的整数百分比 `gains` 和布尔值 `normalize`。默认通过原生播放器串播，调音后 [Web Audio 播放器](../web/sequence.js) 和 WAV 编码器复用同一组浮点选段及峰值系数。混音代码由构建器从 [DSH 客户端](../integrations/client.js) 提取。 |
 | [integrations/](../integrations/) | DSH 与 MCP 通过 `miliastra.js` 共用校验和查询。`stitch.js` 生成时间线，`render.js` 只通过本地命令行运行。 |
 
 ## 1.x 兼容范围
@@ -40,4 +40,4 @@
 
 候选起点来自曲首尾、分段边界、覆盖阈值交点，以及查询启用的转折窗或局部峰。每阶段等权，主导按 1、次要按 0.6 计时；情绪优先时，阶段得分为 `(2 × 情绪氛围均分 + 原阶段均分) / 3`，转折检查两侧各最多 3 秒。未知只表示证据不足。必须项待判的候选排在明确达标者之后，同分按 ID、起点排序。
 
-网页依据包含归一化查询、库版本和候选详情。重新载入时先按当前库复算，再对照完整候选。该流程可检查结果一致性，不能认证文件作者。详见[检索规则](../playbook/steps/07-retrieval.md)。
+离线选曲页导出的依据包含归一化查询、库版本和候选详情。重新载入时先按当前库复算，再对照完整候选。该流程可检查结果一致性，不能认证文件作者。公开站点只提供分享链接和拼接 WAV。详见[检索规则](../playbook/steps/07-retrieval.md)。

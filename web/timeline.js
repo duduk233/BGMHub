@@ -2,7 +2,14 @@
 'use strict';
 // Track constraints follow the edited phase when another phase is removed.
 let pins=new WeakMap(),allowSame=false;
-function setTimelineConstraints(data){
+const maxGain=300,phaseGains=new WeakMap();
+let normalizeMix=false;
+const gainValues=()=>phases.map(p=>phaseGains.get(p)??100);
+function setTimelineConstraints(data,resetLevels=false){
+  if(resetLevels){
+    normalizeMix=data?.normalize??false;
+    phases.forEach((p,i)=>phaseGains.set(p,data?.gains?.[i]??100));
+  }
   pins=new WeakMap();allowSame=data?.tracks==='any'&&!data.version;
   data?.phases.forEach(({bgm_id,at_ms},i)=>{
     if(bgm_id)pins.set(phases[i],at_ms==null?{bgm_id}:{bgm_id,at_ms});
@@ -60,6 +67,9 @@ function openTimeline(hash){
   if(!Array.isArray(steps)||steps.length<2||steps.length>6||typeof query!=='string'||query.length>120||
       !['any','different'].includes(tracks)||!Number.isSafeInteger(fade)||fade<0||fade>5000)
     throw Error('请检查拼接阶段和淡化时间。');
+  if((data.gains!==undefined&&(!Array.isArray(data.gains)||data.gains.length!==steps.length||
+        data.gains.some(v=>!Number.isInteger(v)||v<0||v>maxGain)))||
+      (data.normalize!==undefined&&typeof data.normalize!=='boolean'))throw Error('请检查分段音量和归一化设置。');
   if(version!==undefined&&(!version||![...trackVersion.options].some(o=>o.value===version)))
     throw Error('未找到指定版本。');
   const editable=steps.map(({bgm_id,at_ms,...phase})=>{
@@ -133,6 +143,7 @@ function comparePlans(choose,hash){
     if(!next)break;
     plans.push(next);
   }
+  $('matches').replaceChildren();
   el($('matches'),'small',`${plans[0].clips.length} 阶段　${sec(plans[0].duration_ms)} 秒`);
   const customIndex=plans.length,tabs=$('mixPlans');
   // Keep tabs mounted while the player and clip cards change, including after a swap.
@@ -159,9 +170,14 @@ function comparePlans(choose,hash){
   function show(selected,changed=-1){
     const plan=plans[selected];
     halt();localMix?.dispose();$('cards').replaceChildren();
-    updateLocation(plan===plans[0]?hash??'':plan.mix_url?new URL(plan.mix_url).hash:'');
+    const base=plan===plans[0]?hash:plan.mix_url?new URL(plan.mix_url).hash:null;
+    const criteria=base==='#mix=rescue'?battleExample:base&&JSON.parse(decodeURIComponent(base.slice(5)));
+    function share(){
+      updateLocation(criteria&&timelineHash({...criteria,gains:gainValues(),normalize:normalizeMix})||'');
+    }
+    share();
     selectTab(selected);
-    localMix=timelineCard(plan);
+    localMix=timelineCard(plan,share);
     for(const [i,c] of plan.clips.entries()){
       shown=i;
       card({...c,id:c.bgm_id,stages:[c.phase_match],joins:undefined},c);
@@ -244,18 +260,24 @@ function clipChoices(article,plan,i,choose,swap){
   };
 }
 
-// BEGIN game export
-// Only the private game catalog provides local, directly addressable WAVs.
-// Build lazy sources so the shared mixer holds one original at a time.
-function libraryFiles(ids,source,base,signal,read=fetch){
+// Only the configured catalog can supply audio. A shared link supplies IDs and times.
+function libraryFiles(ids,source,base,signal,read=fetch,cloudPrefix=null,
+    key=id=>Number.isSafeInteger(id)&&id>0?id+'.mp3':null){
   const root=new URL(base);
-  if(!['http:','https:'].includes(root.protocol))throw Error('请从本机播放器打开曲库');
+  if(!cloudPrefix?.startsWith('https://')&&!['http:','https:'].includes(root.protocol))throw Error('请在网页中打开曲库');
   return new Map(ids.map(id=>{
     const url=new URL(source(id),root);
-    if(url.origin!==root.origin||!url.pathname.endsWith('.wav'))throw Error('曲库录音路径无效');
+    const filename=key(id);
+    const allowed=cloudPrefix
+      ? filename&&(url.protocol==='https:'||url.origin===root.origin)
+        &&url.href===new URL(cloudPrefix+filename,root).href
+      : url.origin===root.origin&&url.pathname.endsWith('.wav');
+    if(!allowed||url.username||url.password)throw Error('曲库录音路径无效');
     return [id,{async arrayBuffer(){
-      const response=await read(url,{signal,redirect:'error'});
-      if(!response.ok)throw Error(`读取曲库录音 ${id} 失败，请检查本机播放器。`);
+      const response=await read(url,{signal,redirect:'error',credentials:'omit'}).catch(()=>{
+        throw Error(`无法读取曲目 ${id}，请检查网络或曲库访问权限后重试。`);
+      });
+      if(!response.ok)throw Error(`读取曲目 ${id} 失败（HTTP ${response.status}），请稍后重试。`);
       if(Number(response.headers.get('content-length'))>128*1024*1024)throw Error(`${id} 超过 128 MiB`);
       const bytes=await response.arrayBuffer();
       if(bytes.byteLength>128*1024*1024)throw Error(`${id} 超过 128 MiB`);
@@ -263,31 +285,130 @@ function libraryFiles(ids,source,base,signal,read=fetch){
     }}];
   }));
 }
-// END game export
 
-function timelineCard(plan){
+// Each bar represents catalog loudness in the selected interval, before mixing.
+// Drawing from the index keeps the timeline available without loading audio.
+function drawMixEnvelope(canvas,track,clip){
+  const width=canvas.clientWidth;
+  if(!width)return;
+  const g=canvas.getContext('2d'),count=Math.max(1,Math.floor(width/3));
+  canvas.width=count*6;canvas.height=52;
+  g.fillStyle=getComputedStyle(canvas).color;
+  const begin=clip.start_ms/100,length=clip.phase.ms/100;
+  for(let i=0;i<count;i++){
+    const start=Math.floor(begin+length*i/count),end=Math.ceil(begin+length*(i+1)/count);
+    let level=-600;
+    for(let j=start;j<end;j++)level=Math.max(level,track.loudness[j]??-600);
+    const h=Math.max(2,Math.min(50,Math.round(50*10**((level+40)/385))));
+    g.beginPath();g.roundRect(i*6,26-h/2,4,h,2);g.fill();
+  }
+}
+
+function gainControls(box,plan,segments,changed){
+  const {clips,duration_ms:total}=plan;
+  const area=el(box,'div','','mix-controls');
+  const faders=el(area,'section','','mix-faders');
+  const top=el(faders,'div','','line');
+  el(top,'strong','分段音量');
+  el(top,'small','0–'+maxGain+'%');
+  const reset=btn(top,'重置音量',()=>{
+    normalizeMix=toggle.checked=false;
+    phases.forEach(p=>phaseGains.set(p,100));
+    sync();changed();
+  },'flat');
+  const grid=el(faders,'div','','mix-strips');
+  const strips=clips.map((clip,i)=>{
+    const row=el(grid,'div','','mix-strip');
+    const name='第 '+(i+1)+' 段';
+    const title=view.trackLabel?.(byId.get(clip.bgm_id))?.title??clip.title;
+    const jump=btn(row,'',()=>segments[i].click(),'mix-jump');
+    jump.title=segments[i].getAttribute('aria-label');
+    jump.setAttribute('aria-label','跳到'+name+'　'+title);
+    el(jump,'span',String(i+1).padStart(2,'0'),'mix-index');
+    el(jump,'span',title,'mix-title');
+    const range=el(row,'input');
+    const label=el(row,'label','','mix-percent');
+    const number=el(label,'input');
+    el(label,'span','%');
+    for(const input of [range,number]){
+      Object.assign(input,{type:input===range?'range':'number',min:0,max:maxGain,step:1});
+      input.setAttribute('aria-label',name+(input===range?'音量':'音量百分比'));
+      input.oninput=()=>{
+        if(!input.validity.valid||input.value==='')return;
+        phaseGains.set(phases[i],Number(input.value));
+        sync(input);changed();
+      };
+    }
+    number.onchange=()=>{
+      if(number.value!==''&&!number.validity.valid){
+        number.value=Math.max(0,Math.min(maxGain,Math.round(Number(number.value))));
+        number.oninput();
+      }
+      sync();
+    };
+    number.onblur=()=>sync();
+    return {range,number,row};
+  });
+  const output=el(area,'section','','mix-master');
+  const info=el(output,'div','','line spread');
+  el(info,'strong','整段输出');
+  // 48 frames/ms, two channels, 16 bits each, plus the WAV header.
+  const bytes=total*192+44;
+  el(info,'small',bytes<1000000?Math.ceil(bytes/1000)+' KB':(bytes/1000000).toFixed(1)+' MB');
+  el(output,'small','WAV　48 kHz　16 位　双声道','mix-format');
+  const fade=$('fade').parentElement;
+  output.append(fade);
+  const label=el(output,'label','','mix-normalize');
+  el(label,'span','整段峰值归一化');
+  const toggle=el(label,'input');toggle.type='checkbox';toggle.checked=normalizeMix;
+  toggle.setAttribute('aria-describedby','mixMeter');
+  toggle.onchange=()=>{normalizeMix=toggle.checked;sync();changed()};
+  const meter=el(output,'small','','mix-meter');meter.id='mixMeter';
+  function sync(editing){
+    const values=gainValues();
+    reset.disabled=!normalizeMix&&values.every(v=>v===100);
+    strips.forEach(({range,number,row},i)=>{
+      const v=values[i];
+      if(editing!==number)number.value=v;
+      range.value=v;range.setAttribute('aria-valuetext',v+'%');
+      range.style.setProperty('--level',100*v/maxGain+'%');
+      row.classList.toggle('boost',v>100);
+      segments[i].classList.toggle('silent',!v);
+    });
+    meter.textContent=normalizeMix?'目标峰值 −1 dBFS，保留分段比例':'仅在峰值溢出时降低整段音量';
+  }
+  sync();
+  return {meter,strips,restoreFade(){$('editPhases').before(fade)}};
+}
+
+function timelineCard(plan,share){
   const {clips,duration_ms:total}=plan;
   const ids=[...new Set(clips.map(c=>c.bgm_id))];
   const box=el($('cards'),'article');box.id='timeline';
-  const line=el(box,'div','','line spread');
+  const line=el(box,'div','','line mix-toolbar');
   const track={title:'整段拼接',duration_ms:total};
   const listen=btn(line,'',()=>{
     if(active?.timeline)togglePlayback();else play(box,track,0,total);
   },'icon listen');
   Object.assign(listen.dataset,{title:track.title,start:0,end:total});
   listen.disabled=false;icon(listen,'play','播放整段拼接');
-  const heading=el(line,'strong',`演出 ${time(total)}`);
+  const heading=el(line,'strong','整段试听');
+  const timing=el(line,'span','','mix-timing');
+  const elapsed=el(timing,'b','0:00');
+  el(timing,'span',' / '+time(total));
   btn(line,'复制链接',async()=>{
     if(!location.hash){notify('筛选条件过长，请精简后再复制');return}
     try{await navigator.clipboard.writeText(location.href);notify('已复制拼接链接')}
     catch{window.prompt('复制拼接链接',location.href)}
   },'flat');
-  if(!view.shareOnly)btn(line,'保存方案',()=>{
-    const a=document.createElement('a');
-    a.href=URL.createObjectURL(new Blob([JSON.stringify({catalog:doc.info.catalog,clock:doc.info.clock,human_validated:false,...plan},null,2)],{type:'application/json'}));
-    a.download='timeline.bgmhub.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
-  },'flat');
+  const editable=view.cloud||(view.localLibrary&&['http:','https:'].includes(location.protocol));
   const bar=el(box,'div','','timeline-bar');
+  const envelopes=typeof ResizeObserver==='function'&&new ResizeObserver(entries=>{
+    for(const {target} of entries){
+      const clip=clips[Number(target.dataset.index)];
+      drawMixEnvelope(target,byId.get(clip.bgm_id),clip);
+    }
+  });
   const segments=clips.map((c,i)=>{
     const start=c.timeline_start_ms;
     const jump=btn(bar,'',()=>{
@@ -297,62 +418,116 @@ function timelineCard(plan){
     jump.style.flexGrow=c.phase.ms;
     jump.title=`${range(start,c.timeline_end_ms)}　${c.title}`;
     jump.setAttribute('aria-label',`阶段 ${i+1}　${jump.title}`);
-    el(jump,'strong',time(start));el(jump,'span',c.title);
+    const caption=el(jump,'span','','mix-caption');
+    el(caption,'strong',time(start));
+    const recording=byId.get(c.bgm_id);
+    if(envelopes&&editable&&recording.loudness?.length){
+      const words=[...(c.phase.must??[]),...(c.phase.prefer??[])].slice(0,2).map(short);
+      if(words.length)el(caption,'span',words.join(' '));
+      const canvas=el(jump,'canvas');
+      canvas.dataset.index=i;canvas.setAttribute('aria-hidden','true');
+      jump.title+='　原曲响度走势';
+      envelopes.observe(canvas);
+    }else el(jump,'span',view.trackLabel?.(recording)?.title??c.title,'mix-fallback');
     return jump;
   });
   el(bar,'span','','playhead').hidden=true;
-  let job=null,current=-1;
-  const preview=()=>sequenceTransport(plan,c=>view.audio(byId.get(c.bgm_id)),paintClip);
-  const status=el(box,'p','点 ▶ 连听整段，点时间线跳到任一阶段。','note');
+  const controls=editable?gainControls(box,plan,segments,changed):null;
+  const status=el(box,'p','','note');
   status.setAttribute('role','status');
-  // BEGIN game export
-  if(view.cloud||location.protocol==='file:'){
-    const hash=timelineHash({phases:request.phases.map((p,i)=>({...p,bgm_id:clips[i].bgm_id,at_ms:clips[i].start_ms})),
-      crossfade_ms:plan.crossfade_ms,tracks:request.tracks});
-    if(hash&&(view.cloud||doc.info.description_review)){
-      const open=el(line,'a','用本机曲库导出 WAV','tonal');
-      open.href='http://127.0.0.1:18773/bgm-73-description-v5.html'+hash;
-      open.target='_blank';open.rel='noopener noreferrer';
-      status.textContent+=view.cloud?' WAV 需先启动本机曲库服务。也可保存方案后用 CLI 和已授权的原曲目录导出。':' 导出前先启动同目录的 BGMHub-local.cmd。';
-    }
-  }else if(view.localLibrary&&['http:','https:'].includes(location.protocol)){
-    const save=btn(line,'合成并下载 WAV',async()=>{
-      if(job)return;
-      const token=job=new AbortController();
-      save.disabled=true;cancel.hidden=false;
-      try{
-        const files=libraryFiles(ids,source,location.href,token.signal);
-        const blob=await mixFiles(plan,files,()=>job===token,text=>{status.textContent=text});
-        if(job!==token)return;
-        const a=document.createElement('a');
-        a.href=URL.createObjectURL(blob);a.download='BGMHub-'+sec(total)+'s.wav';a.click();
-        setTimeout(()=>URL.revokeObjectURL(a.href),30000);
-        status.textContent='已生成 '+sec(total)+' 秒 WAV，正在下载。';
-      }catch(e){
-        if(job===token)status.textContent=token.signal.aborted?'已取消合成。':e.message;
-      }finally{
-        if(job===token){job=null;save.disabled=false;cancel.hidden=true}
-      }
-    },'primary');
-    const cancel=btn(line,'取消合成',()=>{
-      if(job){job.abort();job=null;save.disabled=false;cancel.hidden=true;status.textContent='已取消合成。'}
-    },'flat');
-    cancel.hidden=true;
+  let job=null,parts=null,levels=null,current=-1;
+  const save=editable&&btn(line,'下载拼接 WAV',download,'primary');
+  const cancel=editable&&btn(line,'取消合成',()=>{
+    if(active?.timeline&&active.transport.setLevels)halt();
+    cancelPreparation();
+    save.disabled=false;cancel.hidden=true;status.textContent='已取消合成。';
+  },'flat');
+  if(cancel)cancel.hidden=true;
+
+  function measure(){
+    levels=mixLevels(parts,gainValues(),normalizeMix);
+    const {peak,scale}=levels;
+    const db=v=>(v>1?'+':'')+(20*Math.log10(v)).toFixed(1)+' dB';
+    controls.meter.textContent=peak===0?'整段静音':
+      '输出峰值 '+db(peak*scale)+'FS'+(normalizeMix?'　整段调整 '+db(scale):scale<1?'　防削波 '+db(scale):'');
+    active?.timeline&&active.transport.setLevels?.(levels);
   }
-  // END game export
+  function changed(){
+    share();
+    if(parts)measure();
+    if(!job)status.textContent='';
+    if(!active?.timeline||active.transport.setLevels||active.state==='error')return;
+    // Keep an unedited plan streamable. Switch to the sample-accurate player
+    // on the first edit without changing the cursor or the user's pause state.
+    const {position,state,transport}=active;
+    transport.close();
+    active.transport=editedPreview();
+    active.transport.setVolume(+$('volume').value/100);
+    if(state==='playing'||state==='loading')active.transport.play(position);
+    else active.transport.seek(position);
+  }
+  function prepare(){
+    if(parts)return Promise.resolve(parts);
+    if(job)return job.pending;
+    const token=job=new AbortController();
+    cancel.hidden=false;
+    const valid=()=>job===token;
+    token.pending=Promise.resolve().then(async()=>{
+      if(!valid())return;
+      const files=libraryFiles(ids,source,location.href,token.signal,fetch,view.cloudPrefix,view.mixKey);
+      const decoded=await decodeMix(plan,files,valid,text=>{if(valid())status.textContent=text});
+      if(!valid())return;
+      parts=decoded;measure();
+      status.textContent='';
+      return parts;
+    }).catch(error=>{
+      if(valid()){parts=null;status.textContent=error.message;throw error}
+    }).finally(()=>{
+      if(valid()){job=null;cancel.hidden=true}
+    });
+    return token.pending;
+  }
+  function editedPreview(){
+    return mixTransport(total,prepare,()=>levels,paintClip,error=>{status.textContent=error.message});
+  }
+  function preview(){
+    if(editable&&(parts||normalizeMix||gainValues().some(v=>v!==100)))return editedPreview();
+    return sequenceTransport(plan,c=>source(c.bgm_id),paintClip);
+  }
+  async function download(){
+    save.disabled=true;
+    try{
+      const data=await prepare();
+      if(!data||data!==parts)return;
+      const blob=mixWav(data,levels);
+      const a=el(box,'a');
+      a.href=URL.createObjectURL(blob);a.download='BGMHub-'+sec(total)+'s.wav';
+      a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+      status.textContent='已生成 '+sec(total)+' 秒 WAV，正在下载。';
+    }catch(error){status.textContent=error.message}
+    finally{save.disabled=false}
+  }
   return {dispose,paint,preview};
   function paint(position){
     const n=position===null?-1:clips.findLastIndex(c=>c.timeline_start_ms<=position);
+    const clockText=time(Math.floor((position??0)/1000)*1000);
+    if(elapsed.textContent!==clockText)elapsed.textContent=clockText;
     if(n===current)return;
     current=n;
     segments.forEach((b,i)=>b.classList.toggle('current',i===n));
-    if(n<0){heading.textContent=`演出 ${time(total)}`;return}
-    heading.textContent=`${n+1}/${clips.length}　${clips[n].title}`;
+    controls?.strips.forEach(({row},i)=>row.classList.toggle('current',i===n));
+    heading.textContent=n<0?'整段试听':`第 ${n+1} 段`;
+    if(n<0)return;
     $('sourceRange').textContent=`阶段 ${n+1}　${clips[n].title}`;
   }
   function dispose(){
-    job?.abort?.();
-    job=null;
+    if(envelopes)envelopes.disconnect();
+    controls?.restoreFade();
+    cancelPreparation();
+  }
+  function cancelPreparation(){
+    job?.abort();
+    job=null;parts=levels=null;
   }
   function source(id){return view.audio(byId.get(id))}
 }

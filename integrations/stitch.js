@@ -8,14 +8,15 @@ const battleExample={phases:[
 ],crossfade_ms:800};
 
 // Only editable criteria belong in a URL, never audio paths, catalog data or model prose.
-function timelineHash({phases,crossfade_ms=0,tracks='different',query='',version}){
+function timelineHash({phases,crossfade_ms=0,tracks='different',query='',version,gains,normalize}){
   const steps=phases.map(p=>{
     const out={ms:p.ms};
     for(const k of ['must','prefer','exclude','energy'])if(p[k]?.length)out[k]=p[k];
     for(const k of ['bgm_id','at_ms'])if(p[k]!=null)out[k]=p[k];
     return out;
   });
-  const text=JSON.stringify({phases:steps,crossfade_ms,...(tracks==='any'?{tracks}:{}),...(query?{query}:{}),...(version?{version}:{})});
+  const text=JSON.stringify({phases:steps,crossfade_ms,...(tracks==='any'?{tracks}:{}),...(query?{query}:{}),...(version?{version}:{}),
+    ...(gains?.some(v=>v!==100)?{gains}:{}),...(normalize?{normalize:true}:{})});
   if(text===JSON.stringify(battleExample))return '#mix=rescue';
   const hash='#mix='+encodeURIComponent(text);
   return hash.length<=24000?hash:null;

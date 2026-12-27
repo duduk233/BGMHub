@@ -17,7 +17,7 @@ node find.js --profile miliastra path/to/library.json examples/query.json --reco
 | 207 首标注音源 | `bgm-tag/full-207/library.json` | `bgm-73-aligned-full.html` |
 | 185 首历史人评 | `bgm-tag/production-v3/library.json` | `bgm-73-library.html` |
 
-已有授权的 HTTPS 试听库时，游戏文件时钟下可为各曲目添加 `preview_source`（`album` 或 `game`），并向 `web.render.render` 传入以 `/` 结尾的 `audio_prefix`。播放器点击后按 `{前缀}{bgm_id}.mp3` 加载。打包前应核对全部地址、版本与时间轴，专辑预览须与游戏时间一致且提供 `album_end_ms`。此模式隐藏本地文件对照。公开页只把选中的时间与曲目条件交给已启动的本机播放器。本地版无需外网。
+已有授权的 HTTPS 试听库时，游戏文件时钟下可为各曲目添加 `preview_source`（`album` 或 `game`），并向 `web.render.render` 传入以 `/` 结尾的 `audio_prefix`。播放器点击后按 `{前缀}{bgm_id}.mp3` 加载。打包前应核对全部地址、版本与时间轴，专辑预览须与游戏时间一致且提供 `album_end_ms`。此模式隐藏本地文件对照。公开页点「下载拼接 WAV」会按同一时间轴读取当前方案用到的曲目，在浏览器内合成成品。本地版无需外网。
 
 [数据适配](adapter.js) 保持旧 `bgm_id`、来源条件、数值排序和导出结构。[界面适配](view.js) 负责音源路径、时钟对照和快捷场景。20 条[基准场景](queries.json)与第 21 条[援军预设](rescue.json)分开维护。`#scene=21` 查询连续原曲；「试听 A 修订版」打开此前保留的跨曲方案。
 
@@ -29,4 +29,6 @@ node find.js --profile miliastra path/to/library.json examples/query.json --reco
 
 旧客户端仍读取 v1。v2 保留游戏录音的时间、分段边界、标签向量长度和硬筛选所需区间。每首的 `arc` 描述全曲走向。标注段包含 `evidence`、`feeling`、`scene`、`scene_note`、`entry`、`exit` 和可空的 `risk`。带 `alignment_only` 的短边界只用于对齐时间。可选的 `clip_notes`、`transition_notes` 仅在记录的原曲时间内有效。换曲或改变选区后，应重新检索对应记录。
 
-本机部署时从本机同源 HTTP 服务提供带 `game_file` 相对路径的游戏版播放器和已授权 WAV。只开放索引列出的路径，支持 HTTP Range。公开站的「用本机曲库导出 WAV」指向 `http://127.0.0.1:18773/bgm-73-description-v5.html`，通过 `#mix=` 携带固定选段。本机服务与录音由曲库维护者提供，未运行服务时可用 [CLI](../../integrations/README.md#拼接与导出) 从授权目录合成。
+站点的内容安全策略需允许曲库路径的 `media-src` 和 `connect-src`。跨域曲库须在音频响应中为站点来源返回 `Access-Control-Allow-Origin`，使用只读 GET，不携带凭据，不跟随重定向。仅能播放音频不能证明浏览器可以读取并合成。部署时应实际下载一条短方案，核对时长和淡化。
+
+独立私有播放器仍可从同源 HTTP 服务读取 `game_file` 相对路径指定的授权 WAV。只开放索引列出的路径，支持 HTTP Range。也可用 [CLI](../../integrations/README.md#拼接与导出) 从授权目录合成。

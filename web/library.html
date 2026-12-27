@@ -61,14 +61,16 @@ __COLLECTIONS__
   <div id="preset" class="row" aria-label="快捷场景"></div>
   <section class="results">
     <p id="intro" class="note" hidden></p>
-    <div id="arrange" class="line spread" hidden>
-      <div role="group" aria-label="选曲方式"><button id="continuous" aria-pressed="true">连续原曲</button><button id="cross" aria-pressed="false">跨曲拼接</button></div>
-      <button id="battle" class="flat">50 秒拼接示例</button>
+    <div class="result-bar">
+      <div id="arrange" class="line spread" hidden>
+        <div role="group" aria-label="选曲方式"><button id="continuous" aria-pressed="true">连续原曲</button><button id="cross" aria-pressed="false">跨曲拼接</button></div>
+        <button id="battle" class="flat">50 秒拼接示例</button>
+      </div>
+      <div class="line spread top"><h2 id="matches" aria-live="polite"></h2><div class="line result-tools">
+        <button id="saved" class="flat" aria-haspopup="dialog" title="收藏夹"><svg><use href="#mark"/></svg><span>收藏</span><span id="savedCount"></span></button>
+        <label class="sort"><svg><use href="#sort"/></svg><select id="ranking" aria-label="排序方式"><option value="">综合排序</option><option value="emotion">情绪与转折优先</option></select></label>
+      </div></div>
     </div>
-    <div class="line spread top"><h2 id="matches" aria-live="polite"></h2><div class="line result-tools">
-      <button id="saved" class="flat" aria-haspopup="dialog" title="收藏夹"><svg><use href="#mark"/></svg><span>收藏</span><span id="savedCount"></span></button>
-      <label class="sort"><svg><use href="#sort"/></svg><select id="ranking" aria-label="排序方式"><option value="">综合排序</option><option value="emotion">情绪与转折优先</option></select></label>
-    </div></div>
     <div id="mixOptions" hidden>
       <div id="mixPlans" class="mix-plans" role="tablist" aria-label="拼接方案" hidden></div>
       <div class="line spread mix-settings">

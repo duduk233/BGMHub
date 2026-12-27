@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict');
 const {test}=require('node:test');
 const {clipTransport}=require('../web/transport.js');
-const {sequenceTransport}=require('../web/sequence.js');
+const {sequenceTransport,mixTransport}=require('../web/sequence.js');
 
 test('catalog export loads only requested WAVs, on demand and without redirects',async()=>{
   const source=require('node:fs').readFileSync(require.resolve('../web/timeline.js'),'utf8');
@@ -27,6 +27,33 @@ test('catalog export loads only requested WAVs, on demand and without redirects'
     ok:true,headers:{get:()=>String(129*1024*1024)}
   }));
   await assert.rejects(large.get(2).arrayBuffer(),/128 MiB/);
+});
+
+test('web downloads only reference bound library IDs, omit credentials and report errors',async()=>{
+  const source=require('node:fs').readFileSync(require.resolve('../web/timeline.js'),'utf8');
+  const {libraryFiles}=require('node:vm').runInNewContext(source+'\n;({libraryFiles})',{URL});
+  const base='https://page.invalid/',prefix='https://library.invalid/bgm/';
+  const {signal}=new AbortController(),requests=[];
+  const read=async(url,options)=>{
+    assert.equal(options.credentials,'omit');
+    assert.equal(options.redirect,'error');
+    assert.equal(options.signal,signal);
+    requests.push(url.href);
+    return {ok:true,headers:{get:()=>null},arrayBuffer:async()=>new ArrayBuffer(12)};
+  };
+  const files=libraryFiles([3,4],id=>prefix+id+'.mp3',base,signal,read,prefix);
+  assert.equal(requests.length,0);
+  assert.equal((await files.get(4).arrayBuffer()).byteLength,12);
+  assert.deepEqual(requests,[prefix+'4.mp3']);
+  const own=libraryFiles([3],()=>'/bgm/3.mp3',base,signal,read,'/bgm/');
+  await own.get(3).arrayBuffer();
+  assert.equal(requests.at(-1),'https://page.invalid/bgm/3.mp3');
+  for(const url of ['https://other.invalid/3.mp3',prefix+'3.mp3?token',prefix+'5.mp3','3.wav']){
+    assert.throws(()=>libraryFiles([3],()=>url,base,signal,read,prefix));
+  }
+  const failed=mock=>libraryFiles([3],()=>prefix+'3.mp3',base,signal,mock,prefix).get(3).arrayBuffer();
+  await assert.rejects(failed(async()=>({ok:false,status:404})),/404/);
+  await assert.rejects(failed(async()=>{throw Error('offline')}),/访问权限/);
 });
 
 function setup(start=65200,end=115200){
@@ -142,4 +169,96 @@ test('direct cuts, hardware volume fallback and failed preloads never leave two 
   sources[1].error=Error('offline');sources[0].time(6);
   assert.equal(last().state,'error');assert.equal(last().position,1000);
   assert.ok(sources.every(m=>m.paused));player.close();
+});
+
+test('gain above unity, mute, stereo peak protection and normalization measure actual overlapping samples',async()=>{
+  const client=require('node:fs').readFileSync(require.resolve('../integrations/client.js'),'utf8');
+  const js=client.split('// BEGIN shared browser mixer')[1].split('// END shared browser mixer')[0];
+  let decodes=0;
+  class OfflineAudioContext {
+    createBuffer(numberOfChannels,length){
+      const samples=Array.from({length:numberOfChannels},()=>new Float32Array(length));
+      return {numberOfChannels,length,sampleRate:48000,getChannelData:i=>samples[i]};
+    }
+    async decodeAudioData(){
+      decodes++;
+      const audio=this.createBuffer(2,240);
+      // A single recording reused twice. The right-channel peak occurs halfway
+      // through the join. A larger isolated sample on B falls on its zero weight.
+      audio.getChannelData(0)[0]=.125;
+      audio.getChannelData(0)[239]=.25;
+      audio.getChannelData(1)[120]=.75;
+      audio.getChannelData(1)[144]=1;
+      audio.getChannelData(1)[168]=.5;
+      return audio;
+    }
+  }
+  const {decodeMix,mixLevels,mixWav}=require('node:vm').runInNewContext(js+';({decodeMix,mixLevels,mixWav})',
+    {window:{OfflineAudioContext},Blob});
+  const clips=[{bgm_id:5,start_ms:0,end_ms:3,timeline_start_ms:0,timeline_end_ms:2},
+    {bgm_id:5,start_ms:3,end_ms:5,timeline_start_ms:2,timeline_end_ms:4}];
+  const parts=await decodeMix({clips,crossfade_ms:1},new Map([[5,{arrayBuffer(){}}]]),()=>true,()=>{});
+  assert.equal(decodes,1);
+  async function render(values,norm=false){
+    const levels=mixLevels(parts,values,norm);
+    const wav=new DataView(await mixWav(parts,levels).arrayBuffer());
+    assert.equal(wav.byteLength,44+192*4);
+    return {...levels,sample:(frame,ch=0)=>wav.getInt16(44+frame*4+ch*2,true)};
+  }
+  const small=await render([150,50]);
+  assert.equal(small.peak,.6875);
+  assert.equal(small.sample(0),6144);
+  assert.equal(small.sample(191),4096);
+  assert.equal(small.sample(120,1),22528);
+  const mute=await render([0,200]);
+  assert.equal(mute.sample(0),0);
+  assert.equal(mute.sample(191),16384);
+  const loud=await render([300,200]);
+  assert.equal(loud.peak,1.625);
+  assert.equal(loud.sample(120,1),32767);
+  assert.equal(loud.sample(0),Math.round(32768*.375/1.625));
+  for(const values of [[300,200],[150,50]]){
+    const result=await render(values,true);
+    assert.equal(result.sample(120,1),Math.round(32768*10**(-1/20)));
+    assert.ok(Math.abs(result.sample(0)/result.sample(191)-values[0]/(2*values[1]))<.001);
+  }
+  const silence=await render([0,0],true);
+  assert.equal(silence.scale,1);
+  assert.equal(silence.sample(120,1),0);
+  parts[1].audio.getChannelData(1)[24]=-.375;
+  const cancelled=await render([100,100]);
+  assert.equal(cancelled.peak,.25);
+  assert.equal(cancelled.sample(120,1),0);
+});
+
+test('Web Audio seeks into both sides of a fade, changes stage gains live and separates monitor volume',async()=>{
+  const starts=[],gainNodes=[],states=[];
+  const parts=[{offset:0,audio:{length:72000}},{offset:48000,audio:{length:48000}}];
+  const context={currentTime:0,async resume(){},close(){this.closed=true},
+    createGain(){
+      const gain={value:1,setTargetAtTime(v){this.value=v}};
+      gainNodes.push(gain);
+      return {gain,connect(){},disconnect(){}};
+    },
+    createBufferSource(){return {connect(){},disconnect(){},stop(){},start(at,offset){starts.push({at,offset,source:this})}}}
+  };
+  const player=mixTransport(2000,async()=>parts,()=>({gains:[.5,2]}),s=>states.push(s),assert.fail,
+    ()=>context,{cancelAnimationFrame(){},requestAnimationFrame(){}});
+  player.setVolume(.25);
+  await player.play(1250);
+  assert.deepEqual(starts.map(s=>s.offset),[1.25,.25]);
+  assert.equal(starts[0].at,starts[1].at);
+  assert.deepEqual(gainNodes.map(n=>n.value),[.25,.5,2]);
+  player.setLevels({gains:[0,1.75]});
+  player.setVolume(.75);
+  assert.deepEqual(gainNodes.map(n=>n.value),[.75,0,1.75]);
+  player.toggle();
+  assert.equal(states.at(-1).state,'paused');
+  await player.seek(1800);
+  await player.toggle();
+  assert.equal(starts.length,3);
+  assert.equal(starts[2].offset,.8);
+  starts[2].source.onended();
+  assert.equal(states.at(-1).state,'ended');
+  player.close();assert.ok(context.closed);
 });
