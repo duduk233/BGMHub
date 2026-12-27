@@ -7,6 +7,8 @@ const {tmpdir}=require('node:os');
 const {spawnSync}=require('node:child_process');
 const {createService}=require('../integrations/miliastra.js');
 const {render,validatePlan}=require('../integrations/render.js');
+const {prepareStitch,describeClip}=require('../integrations/stitch.js');
+const {prepare}=require('../libraries/miliastra/adapter.js');
 
 function fixture(){
   const doc=structuredClone(require('../examples/library.json'));
@@ -18,6 +20,48 @@ function fixture(){
 const run=createService(fixture);
 const phases=[{ms:10000,prefer:['紧张'],bgm_id:100,at_ms:3000},{ms:8000,prefer:['平静'],bgm_id:101,at_ms:9000}];
 const planFor=ms=>run('bgmhub_stitch',{phases,crossfade_ms:ms});
+
+test('browser stitch preserves native string IDs, version constraints and the library URL',()=>{
+  const doc=structuredClone(require('../examples/library.json'));
+  doc.spec.sourceFields=['version'];
+  doc.tracks.forEach((t,i)=>{t.source={version:'1.'+i}});
+  const api=require('../core/search.js').prepare(doc);
+  const byId=new Map(doc.tracks.map(t=>[t.id,t]));
+  const base='https://example.test/album/';
+  const planFor=args=>prepareStitch(api,byId,args,
+    (h,stages)=>describeClip(api,byId,h,id=>base+'#clip='+id,stages),base)();
+  const query={phases:[{ms:5000,prefer:['紧张']},{ms:3000,prefer:['平静']}],crossfade_ms:300};
+  const plan=planFor(query);
+  assert.notEqual(plan.clips[0].bgm_id,plan.clips[1].bgm_id);
+  assert.ok(plan.clips.every(c=>byId.has(c.bgm_id)&&c.url===base+'#clip='+c.bgm_id));
+  assert.ok(plan.mix_url.startsWith(base+'#mix='));
+  const same=planFor({...query,tracks:'any',version:'1.0'});
+  assert.deepEqual(same.clips.map(c=>c.bgm_id),['cue-A','cue-A']);
+  const restored=JSON.parse(decodeURIComponent(same.mix_url.split('#mix=')[1]));
+  assert.equal(restored.version,'1.0');
+  assert.deepEqual(planFor(restored).clips,same.clips);
+  assert.throws(()=>planFor({...query,phases:[{ms:5000,bgm_id:'not-in-catalog'},query.phases[1]]}),/未找到曲目/);
+});
+
+test('reasons use the scored phase, distinguish context from exact notes, and omit outgoing handles',async()=>{
+  const doc=fixture(),t=doc.tracks[0];
+  Object.assign(t.segments[1],{feeling:'紧张',risk:'对白需复听',scene:'潜行'});
+  Object.assign(t.segments[2],{feeling:'释然',risk:'尾音提示'});
+  const call=createService(()=>doc);
+  const plan=await call('bgmhub_stitch',{phases,crossfade_ms:800});
+  const [r]=plan.clips[0].reasons;
+  assert.equal(plan.clips[0].reasons.length,1);
+  assert.deepEqual([r.start_ms,r.end_ms,r.scope,r.segment,r.feeling,r.scene],[3000,13000,'segment',2,'紧张','潜行']);
+  assert.deepEqual(r.risks,['对白需复听']);
+  assert.deepEqual(r.matched,[{word:'紧张',ms:10000,lead_ms:10000}]);
+  t.clip_notes=[{start_ms:3000,end_ms:13000,note:'本段听感'}];
+  const {candidates}=await call('bgmhub_search',{phases:require('../examples/query.json').phases});
+  const [a,b]=candidates[0].reasons;
+  assert.equal(a.scope,'clip');assert.equal(a.note,'本段听感');
+  assert.equal(b.feeling,'释然');
+  assert.equal(candidates[2].reasons[0].scope,'unknown');
+  assert.ok(candidates[2].reasons[0].review.includes('紧张覆盖待判'));
+});
 
 test('documented request generates a renderable timeline; CLI rejects overwrite before network access',async()=>{
   const plan=await run('bgmhub_stitch',require('../examples/stitch.json'));
@@ -142,6 +186,7 @@ test('review exposes annotated substitutes without changing the main plan, pins 
   const options=plan.clips[0].alternatives;
   assert.equal(options.length,2);
   for(const alt of options){
+    assert.deepEqual(alt.reasons,plan.clips[0].reasons);
     assert.ok(!plan.clips.some(c=>c.bgm_id===alt.bgm_id));
     assert.equal(alt.end_ms-alt.start_ms,10600);
     assert.equal(alt.segments[0].ai_note,doc.tracks[0].segments[1].evidence);
@@ -156,6 +201,40 @@ test('review exposes annotated substitutes without changing the main plan, pins 
   for(const alternatives of [-1,3,1.5,'2'])await assert.rejects(call('bgmhub_stitch',{...query,alternatives}),/alternatives/);
   const sparse=await run('bgmhub_stitch',{...require('../examples/stitch.json'),alternatives:2});
   assert.ok(sparse.clips.every(c=>!c.alternatives.length));
+});
+
+test('compare three mixes, swap one candidate, recheck joins and reproduce the shared choice',async()=>{
+  const doc=fixture();
+  for(let i=0;i<9;i++){
+    const t=structuredClone(doc.tracks[0]);
+    t.bgm_id=103+i;t.loudness.fill(-130-20*i);
+    doc.tracks.push(t);
+  }
+  const tracks=new Map(doc.tracks.map(t=>[t.bgm_id,t])),api=prepare(doc);
+  const args={phases:[phases[0],{ms:7000,must:['紧张']},{ms:6000,prefer:['平静']}],crossfade_ms:600,alternatives:5};
+  const choose=prepareStitch(api,tracks,args,(h,s)=>describeClip(api,tracks,h,()=>'',s));
+  const a=choose(),b=choose({avoid:[a]}),c=choose({avoid:[a,b]});
+  const call=createService(()=>doc);
+  const ids=p=>p.clips.map(x=>[x.bgm_id,x.start_ms,x.end_ms]);
+  assert.deepEqual(ids(a),ids(await call('bgmhub_stitch',{...args,alternatives:2})));
+  assert.equal(new Set([a,b,c].map(p=>p.clips[1].bgm_id)).size,3);
+  for(const plan of [a,b,c]){
+    validatePlan(plan);
+    assert.deepEqual(ids(plan)[0],[100,3000,13600]);
+    assert.deepEqual(plan.clips[0].alternatives,[]);
+    assert.equal(plan.clips[1].alternatives.length,5);
+    assert.notEqual(plan.clips[1].bgm_id,plan.clips[2].bgm_id);
+    assert.equal(plan.uncertain,false);
+  }
+  const fixed=b.clips.slice();fixed[1]=b.clips[1].alternatives[0];
+  const custom=choose({fixed});
+  assert.deepEqual(ids(custom),ids({clips:fixed}));
+  const query=JSON.parse(decodeURIComponent(custom.mix_url.split('#mix=')[1]));
+  const replay=await call('bgmhub_stitch',query);
+  assert.deepEqual(ids(custom),ids(replay));
+  assert.deepEqual(custom.joins,replay.joins);
+  assert.equal(query.crossfade_ms,600);
+  assert.deepEqual(query.phases[1].must,['紧张']);
 });
 
 test('render rejects inconsistent timelines, arbitrary file names and missing sources',async t=>{

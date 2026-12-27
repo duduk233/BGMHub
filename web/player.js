@@ -43,7 +43,7 @@ function showBookmarks(){
       apply(a==null?{query:String(id),phases:[{ms:Math.min(t.duration_ms,25000)}]}:
         libraryLinks.open(`#clip=${encodeURIComponent(id)},${a},${b}`));window.scrollTo(0,0);
     },'flat');
-    el(go,'strong',t.title);el(go,'small',`${id} · ${a==null?'整首收藏':range(a,b)}`);
+    el(go,'strong',t.title);el(go,'small',`${id}　${a==null?'整首收藏':range(a,b)}`);
     const remove=btn(row,'',()=>{toggleBookmark(key,t.title);showBookmarks()},'icon');
     icon(remove,'close','移除 '+t.title);
   }
@@ -82,7 +82,7 @@ if(!view.audio){$('shape').parentElement.parentElement.hidden=true;$('shortcuts'
 if(view.collection){$('collection').hidden=false;$('collection').textContent=view.collection}
 if(view.shareOnly){
   $('restore').hidden=true;
-  $('saveHelp').textContent='书签保留在当前浏览器。在详情里复制片段链接，可分享原曲中的选段。';
+  $('saveHelp').textContent='书签保留在当前浏览器。拼接后，点「复制链接」分享整段选曲方案。';
 }else if(view.publicView){
   const restore=$('restore');
   $('about').querySelector('form').before(restore);
@@ -122,6 +122,11 @@ if(api.sourceFields.includes('version')){
   }
   trackVersion.parentElement.hidden=!versions.size;
   trackVersion.onchange=()=>{
+    if(mixing){
+      setTimelineConstraints(null);
+      if($('at').value!=='')$('at').value=$('q').value='';
+      return search();
+    }
     if($('at').value!==''){
       const pinned=byId.get($('q').value);
       if(pinned&&+$('at').value===0&&phases.length===1&&phases[0].ms===pinned.duration_ms){
@@ -171,7 +176,7 @@ function draw(){
   $('sec').value=sec(p.ms);$('energy').value=p.energy??'';$('drop').disabled=phases.length===1;$('new').disabled=phases.length===6;
   for(const [k,name] of Object.entries(kinds)){
     btn($('modes'),name,()=>{mode=k;draw();$('modes').querySelector('[aria-pressed=true]').focus()},'',mode===k).title=guide[k];
-    p[k].forEach(w=>btn($('choices'),(k==='prefer'?'':name+' ')+w+' ×',()=>{p[k]=p[k].filter(t=>t!==w);draw();search()},'selected '+k).title=name+' · '+w);
+    p[k].forEach(w=>btn($('choices'),(k==='prefer'?'':name+' ')+w+' ×',()=>{p[k]=p[k].filter(t=>t!==w);draw();search()},'selected '+k).title=name+'　'+w);
   }
   const terms=$('terms'),scroll=terms.scrollTop;terms.replaceChildren();
   const groups=new Map([['核心标签',[]]]);
@@ -188,7 +193,7 @@ function draw(){
       for(const k of Object.keys(kinds))p[k]=p[k].filter(t=>t!==w);
       if(!selected)p[mode].push(w);draw();search();
       [...terms.querySelectorAll('button')].find(x=>x.textContent===w)?.focus({preventScroll:true});
-    },'',selected);b.title=view.publicView?title+' · '+w:definition||title+' · '+w}
+    },'',selected);b.title=view.publicView?title+'　'+w:definition||title+'　'+w}
   }terms.scrollTop=scroll;
 }
 $('reset').onclick=()=>{
@@ -234,7 +239,7 @@ $('record').onchange=async e=>{
     const saved=libraryLinks.restore(JSON.parse(text.replace(/^\uFEFF/,'')));
     apply(saved.pinned);
     const box=$('recordInfo');
-    el(box,'span',saved.request.at_ms==null?`已核对导出依据 · 当前按原查询排第 ${saved.rank} 条`:'已核对导出依据 · 指定区间');
+    el(box,'span',saved.request.at_ms==null?`已核对导出依据　当前按原查询排第 ${saved.rank} 条`:'已核对导出依据　指定区间');
     if(saved.request.at_ms==null&&!libraryLinks.identify(saved.request))btn(box,'返回原查询全部候选',()=>apply(saved.request));
   }catch(err){
     if(id===reading){$('loadError').hidden=false;$('loadError').textContent='载入失败：'+(err instanceof SyntaxError?'请检查 JSON 格式。':err.message)}
@@ -251,7 +256,7 @@ function search({keepLocation=false}={}){
   if(active)halt();
   localMix?.dispose();localMix=null;
   const sparse=reserve.filter(({word})=>phases.some(p=>p.must.includes(word)||p.prefer.includes(word)||p.exclude.includes(word)));
-  $('support').textContent=sparse.length?sparse.map(x=>`${x.word} ${x.count} 首`).join(' · ')+'，请复听确认。':'';
+  $('support').textContent=sparse.length?sparse.map(x=>`${x.word} ${x.count} 首`).join('　')+'，请复听确认。':'';
   const category=$('category').value;$('feedback').textContent='';$('cards').replaceChildren();shown=0;$('more').hidden=true;hits=[];
   $('matches').textContent='候选片段';$('scene').value='';$('sceneInfo').replaceChildren();currentScene=null;
   for(const [button] of shortcuts)button.setAttribute('aria-pressed','false');
@@ -267,7 +272,7 @@ function search({keepLocation=false}={}){
   const shape=$('shape').value,cue_ms=$('cue').value===''?null:Math.round(1000*Number($('cue').value));
   let result,scene;
   const perTrack=+$('per').value;
-  $('advanced').querySelector('summary').textContent='更多筛选'+(shape||cue_ms!=null||category||perTrack!==1||at!==null?' · 已设置':'');
+  $('advanced').querySelector('summary').textContent='更多筛选'+(shape||cue_ms!=null||category||perTrack!==1||at!==null?'　已设置':'');
   request=structuredClone({phases,shape,cue_ms,source:category?{category}:{},query:$('q').value,perTrack,limit:Math.max(2000,doc.tracks.length*perTrack)});
   if(trackVersion.value)request.source.version=trackVersion.value;
   if($('ranking').value)request.ranking=$('ranking').value;
@@ -295,14 +300,14 @@ function search({keepLocation=false}={}){
     const original=libraryLinks.identify({...request,query:'',at_ms:null});
     if(original)sceneLink($('sceneInfo'),`查看「${original.name}」全部候选`,original);
   }
-  el($('matches'),'small',`${hits.length} 段${request.perTrack>1?' · '+new Set(hits.map(api.idOf)).size+' 首':''}`);
+  el($('matches'),'small',`${hits.length} 段${request.perTrack>1?'　'+new Set(hits.map(api.idOf)).size+' 首':''}`);
   const pending=hits.filter(h=>h.uncertain).length;
   const messages=[];
   if(view.audio&&hits.some(h=>h.needsReview))messages.push('请复听确认筛选条件');
   if(result.ranking.top_tied>1&&result.ranking.top_tied<hits.length)messages.push(`${result.ranking.top_tied} 段并列第一`);
   const notice=view.notice?.(request,hits);if(notice)messages.push(notice);
   if(pending)messages.push(`${pending} 段待判`);
-  $('feedback').textContent=messages.join(' · ');
+  $('feedback').textContent=messages.join('　');
   if(!hits.length){
     const reason=!result.matching?'曲名、ID、专辑或分类没有匹配项。':result.tooShort===result.matching?(at===null?'符合资料条件的曲目都短于要求的总时长。':'从指定起点开始，原曲剩余时长不足。'):Object.keys(result.rejected).join('；')+'。';
     const empty=el($('cards'),'div',reason,'empty');
@@ -337,12 +342,13 @@ function chart(parent,t,h){
   g.fillStyle='#002e6f';for(const step of h.stages.slice(1))g.fillRect(x(step.start_ms),0,4,96);
   if(h.cue){g.fillStyle='#af3b5e';g.fillRect(x(h.cue.at_ms)-2,0,4,96)}
 }
-function segmentBrowser(article,graph,summary,panel,t,a,b){
+function segmentBrowser(article,graph,summary,panel,t,a,b,bodyEnd){
   const parts=t.segments;
   if(!parts.length)return;
   const {selected,label}=segmentSelection(parts,a,b);
-  const caption=`全曲 ${parts.length} 段`+(label?` · 选中第 ${label} 段`:' · 选区未标注');
-  const moods=selected.map(n=>doc.fields.find((key,i)=>key.startsWith('emotion.')&&parts[n-1].values[i]==='2'));
+  const caption=`全曲 ${parts.length} 段`+(label?`　选中第 ${label} 段`:'　选区未标注');
+  const moods=selected.filter(n=>parts[n-1].start_ms<bodyEnd&&!parts[n-1].alignment_only)
+    .map(n=>doc.fields.find((key,i)=>key.startsWith('emotion.')&&parts[n-1].values[i]==='2'));
   const changes=moods.filter((m,i)=>m!==moods[i-1]);
   if(moods.length&&moods.every(Boolean)){
     const flow=el(article.querySelector('.name'),'small',changes.map(short).join(' → '),'mood-flow');
@@ -377,7 +383,7 @@ function segmentBrowser(article,graph,summary,panel,t,a,b){
   for(const [i,p] of parts.entries()){
     const bar=el(strip,'span','',selected.includes(i+1)?'inside':'');
     bar.style.left=100*p.start_ms/t.duration_ms+'%';bar.style.width=100*(p.end_ms-p.start_ms)/t.duration_ms+'%';
-    bar.title=`第 ${i+1} 段 · ${range(p.start_ms,p.end_ms)}`;
+    bar.title=`第 ${i+1} 段　${range(p.start_ms,p.end_ms)}`;
   }
   graph.querySelector('.wave').after(strip);
   function show(open,index=-1){
@@ -392,9 +398,9 @@ function segmentBrowser(article,graph,summary,panel,t,a,b){
   }
   function populate(){
     const top=el(drawer,'div','','line spread');
-    el(top,'strong',`${view.evidenceLabel??'分段标注'} · ${parts.length} 段`);
+    el(top,'strong',`${view.evidenceLabel??'分段标注'}　${parts.length} 段`);
     el(top,'small',`选段 ${range(a,b)}`);
-    if(t.arc)el(drawer,'p','全曲走向 · '+t.arc,'note');
+    if(t.arc)el(drawer,'p','全曲走向　'+t.arc,'note');
     const list=el(drawer,'div','','chapter-list');
     for(const [i,p] of parts.entries()){
       const row=el(list,'div','',selected.includes(i+1)?'chapter inside':'chapter');
@@ -406,15 +412,15 @@ function segmentBrowser(article,graph,summary,panel,t,a,b){
       const text=el(row,p.evidence?'details':'div','','chapter-text');
       if(p.evidence&&p.feeling&&selected.includes(i+1))text.open=true;
       const tags=['2','1'].flatMap(v=>doc.fields.filter((key,j)=>key!==api.energyField&&p.values[j]===v));
-      const title=el(text,p.evidence?'summary':'strong',tags.slice(0,3).map(short).join(' · ')||(view.evidenceLabel??'分段标注'));
+      const title=el(text,p.evidence?'summary':'strong',tags.slice(0,3).map(short).join('　')||(view.evidenceLabel??'分段标注'));
       if(selected.includes(i+1)&&(a>p.start_ms||b<p.end_ms)){
         el(title,'small','选用 '+range(Math.max(a,p.start_ms),Math.min(b,p.end_ms)),'cut');
       }
       if(p.feeling)el(text,'strong',p.feeling);
       if(p.evidence)el(text,'p',p.evidence);
       else if(!tags.length)el(text,'small','无听感描述');
-      if(p.scene_note)el(text,'p',p.scene+' · '+p.scene_note);
-      if(p.entry&&p.exit)el(text,'p','段首 · '+p.entry+'　→　段尾 · '+p.exit);
+      if(p.scene_note)el(text,'p',p.scene+'　'+p.scene_note);
+      if(p.entry&&p.exit)el(text,'p','段首　'+p.entry+'　→　段尾　'+p.exit);
       if(p.risk)el(text,'small',p.risk,'caution');
     }
   }
@@ -423,7 +429,7 @@ function showPrevious(){
   const box=$('previous');box.replaceChildren();box.hidden=!previous;
   if(!previous)return;
   const {track,start_ms:a,end_ms:b}=previous;
-  el(box,'strong',`前段 · ${track.title} ${range(a,b)}`);
+  el(box,'strong',`前段　${track.title} ${range(a,b)}`);
   btn(box,'清除前段',()=>{previous=null;search()},'flat');
 }
 function joinRow(panel,j){
@@ -434,13 +440,40 @@ function joinRow(panel,j){
   if(Math.abs(d)>=6)el(row,'span',`两侧各 ${sec(j.span_ms)} 秒差异较大，复听是否需要渐变。`,'note');
   return row;
 }
+function explainChoice(article,track,hit,part,criteria){
+  const reasons=part?.reasons??recommendationReasons(track,hit.stages,api.energyField);
+  const box=el(article,'div','','reasons');
+  for(const [i,r] of reasons.entries()){
+    const row=el(box,'div','','reason');
+    const lead=el(row,'div','','line');
+    const heading=reasons.length>1?`阶段 ${i+1}`:part?'推荐依据':'选段依据';
+    el(lead,'strong',heading);
+    const matched=r.matched.slice(0,3).map(m=>`${m.word} ${sec(m.ms)} 秒`);
+    const energy=criteria[i].energy;
+    if(energy!=null){
+      const ms=hit.stages[i].values[api.energyField][energy];
+      matched.push(`${'低中高'[+energy]}能量 ${sec(ms)} 秒`);
+    }
+    if(matched.length)el(lead,'span',matched.join('　'));
+    if(r.scene)el(lead,'small','画面建议　'+r.scene);
+    if(r.note){
+      const p=el(row,'p');
+      el(p,'span',r.scope==='clip'?'选区 AI 听感　':`第 ${r.segment} 段 AI 听感　`);
+      if(r.feeling)el(p,'b',r.feeling.replace(/[。！？]?$/,m=>m||'。'));
+      p.append(r.note);
+    }else el(row,'p','缺少这段的听感记录，请试听确认。');
+    if(r.scene_note)el(row,'p','画面建议　'+r.scene_note);
+    const warnings=[...r.risks,...r.review];
+    if(warnings.length)el(row,'small','复听提示　'+warnings.join('，'),'review');
+  }
+}
 function card(h,part=null){
   const id=api.idOf(h),t=byId.get(id),a=h.start_ms,b=h.end_ms,article=el($('cards'),'article');
   const criteria=part?[part.phase]:phases;
   if(part){
     const line=el(article,'div','','line part');
-    el(line,'strong',`${shown+1} · ${range(part.timeline_start_ms,part.timeline_end_ms)}`);
-    el(line,'span',[...(part.phase.must??[]),...(part.phase.prefer??[])].join(' · ')||`阶段 ${shown+1}`);
+    el(line,'strong',`${shown+1}　${range(part.timeline_start_ms,part.timeline_end_ms)}`);
+    el(line,'span',[...(part.phase.must??[]),...(part.phase.prefer??[])].join('　')||`阶段 ${shown+1}`);
     if(part.timeline_end_ms-part.timeline_start_ms<b-a)el(line,'small',`含 ${sec(b-a-part.phase.ms)} 秒尾音`);
   }
   const head=el(article,'div','','track');
@@ -463,7 +496,7 @@ function card(h,part=null){
   const bookmark=btn(head,'',()=>toggleBookmark(key,t.title),'icon bookmark');
   bookmark.dataset.key=key;markButton(bookmark,key,t.title);
   const copy=btn(head,'',async()=>{
-    const text=`BGM ${id} ${t.title} · ${view.clock??'本地试听'} [${sec(a)}, ${sec(b)}) 秒${view.copyNote??''}`;
+    const text=`BGM ${id} ${t.title}　${view.clock??'本地试听'} [${sec(a)}, ${sec(b)}) 秒${view.copyNote??''}`;
     try{await navigator.clipboard.writeText(text);notify('已复制 ID 与时间')}catch{window.prompt('复制本地试听位置',text)}
   },'icon');icon(copy,'copy','复制 ID 与时间');
   const expand=btn(head,'',()=>{panel.hidden=!panel.hidden;expand.setAttribute('aria-expanded',String(!panel.hidden))},'icon expand');
@@ -487,19 +520,20 @@ function card(h,part=null){
         hint.title='各阶段有标注支持的偏好项数，展开详情查看时长';
       }
     }
-  }else{
+  }else if(!timelineEnabled){
     const labels=[];
     for(const [key,c] of Object.entries(h.stages[0].values)){
       const word=key===api.energyField?'低中高'[+criteria[0].energy]+'能量':short(key);
       const ms=key===api.energyField?c[criteria[0].energy]:c['1']+c['2'];
       if(ms && ms<b-a && labels.length<4)labels.push(`${word} ${sec(ms)} 秒`);
     }
-    if(labels.length)el(summary,'small',labels.join(' · '));
+    if(labels.length)el(summary,'small',labels.join('　'));
   }
   if(h.cue)audition(summary,'峰值 '+sec(h.cue.offset_ms)+' 秒',()=>play(panel,t,Math.max(a,h.cue.at_ms-2000),Math.min(b,h.cue.at_ms+2000)),'mini');
   if(h.uncertain)el(summary,'span','覆盖待判','flag caution');
+  if(timelineEnabled&&(!view.shareOnly||part))explainChoice(article,t,h,part,criteria);
   const panel=el(article,'div','','detail');panel.hidden=true;
-  segmentBrowser(article,graph,summary,panel,t,a,b);
+  segmentBrowser(article,graph,summary,panel,t,a,b,h.stages.at(-1).end_ms);
   if(view.fullTrack){
     const end=t.playable_ms??t.duration_ms;
     const full=btn(summary,'听整首 '+time(Math.round(end/1000)*1000),()=>play(panel,t,0,end),'flat full-track');
@@ -510,11 +544,11 @@ function card(h,part=null){
   const badge=view.badge?.(t);if(badge)el(meta,'span',badge,'flag');
   if(currentScene)sceneLink(meta,'定位本段',currentScene,h);
   const edge=h.edge??BgmSearch.edgeLevels(t,a,b);
-  el(panel,'p',`全曲 ${time(t.duration_ms)}`+(t.loudness?` · 首尾 ${levelText(edge.entry)} → ${levelText(edge.exit)} LUFS`:''),'note');
+  el(panel,'p',`全曲 ${time(t.duration_ms)}`+(t.loudness?`　首尾 ${levelText(edge.entry)} → ${levelText(edge.exit)} LUFS`:''),'note');
   const clip={track:t,start_ms:a,end_ms:b};
   if(previous&&!part){
     const j=api.join(previous,clip),box=el(article,'div','','ev');
-    el(box,'strong',`从《${previous.track.title}》接入 · 两侧各 ${sec(j.span_ms)} 秒`);
+    el(box,'strong',`从《${previous.track.title}》接入　两侧各 ${sec(j.span_ms)} 秒`);
     joinRow(box,j);
     const p=previous,actions=el(box,'div','','line');
     if(view.audio){
@@ -525,7 +559,7 @@ function card(h,part=null){
   }
   if(request.cue_ms!==null){
     const mark=el(panel,'div','','line note');
-    el(mark,'span',h.cue?`片内 ${sec(h.cue.offset_ms)} 秒有响度峰，原曲 ${time(h.cue.at_ms)} · ${levelText(h.cue.lufs)} LUFS`:'目标附近未找到合适的局部响度峰');
+    el(mark,'span',h.cue?`片内 ${sec(h.cue.offset_ms)} 秒有响度峰，原曲 ${time(h.cue.at_ms)}　${levelText(h.cue.lufs)} LUFS`:'目标附近未找到合适的局部响度峰');
     if(h.cue)audition(mark,'▶ 听峰值附近',()=>play(panel,t,Math.max(a,h.cue.at_ms-2000),Math.min(b,h.cue.at_ms+2000)),'phase');
   }
   for(const [i,stage] of h.stages.entries()){
@@ -535,18 +569,18 @@ function card(h,part=null){
       audition(line,`▶ 听第 ${sec(at-a)} 秒转折`,()=>play(panel,t,Math.max(a,at-3000),Math.min(b,at+3000)),'phase');
       if(turn){
         const changes=turn.changes.filter(x=>x.gain>0).map(x=>short(x.field)+(x.direction==='rise'?'↑':'↓'));
-        el(line,'small',(changes.join('　')||'标签未显示目标方向的变化')+(turn.changes.some(x=>x.unknown_ms)?' · 含未判':'')+`（前后各 ${sec(turn.span_ms)} 秒）`);
+        el(line,'small',(changes.join('　')||'标签未显示目标方向的变化')+(turn.changes.some(x=>x.unknown_ms)?'　含未判':'')+`（前后各 ${sec(turn.span_ms)} 秒）`);
       }
       joinRow(box,j);
     }
     const row=el(panel,'div','','line labels');
-    if(h.stages.length>1)audition(row,`▶ 阶段 ${i+1} · ${sec(stage.end_ms-stage.start_ms)} 秒`,()=>play(panel,t,stage.start_ms,stage.end_ms),'phase');
+    if(h.stages.length>1)audition(row,`▶ 阶段 ${i+1}　${sec(stage.end_ms-stage.start_ms)} 秒`,()=>play(panel,t,stage.start_ms,stage.end_ms),'phase');
     for(const [w,v] of Object.entries(stage.values)){
       const count=w===api.energyField?v[criteria[i].energy]:v['1']+v['2'];
       const criterion=stage.checks[w],excluded=criterion?.mode==='exclude',pending=stage.pending.includes(w);
-      const label=excluded?'排除待核':sec(count)+' 秒'+(pending?' · 覆盖待判':'');
+      const label=excluded?'排除待核':sec(count)+' 秒'+(pending?'　覆盖待判':'');
       const name=w===api.energyField?'低中高'[+criteria[i].energy]+'能量':short(w);
-      const f=el(row,'span',name+' '+label+(v['?']?' · 未知 '+sec(v['?'])+' 秒':''),excluded||pending||v['?']?'flag caution':'flag');f.title=`0 档 ${sec(v['0'])} 秒 · 1 档 ${sec(v['1'])} 秒 · 2 档 ${sec(v['2'])} 秒 · 未知 ${sec(v['?'])} 秒`;
+      const f=el(row,'span',name+' '+label+(v['?']?'　未知 '+sec(v['?'])+' 秒':''),excluded||pending||v['?']?'flag caution':'flag');f.title=`0 档 ${sec(v['0'])} 秒　1 档 ${sec(v['1'])} 秒　2 档 ${sec(v['2'])} 秒　未知 ${sec(v['?'])} 秒`;
     }
     for(const tag of contextTags)if(Object.hasOwn(stage.values,tag.id)){
       const lead=Math.min(tag.context_ms,stage.start_ms),line=el(panel,'div','','line note');
@@ -557,8 +591,8 @@ function card(h,part=null){
   const parts=t.segments.filter(p=>BgmSearch.intersection(p,a,b)>0);
   const selected=t.clip_notes?.find(n=>n.start_ms===a&&n.end_ms===b);
   const evidence=selected?.note||(view.publicView?'':parts.slice(0,2).map(p=>p.evidence).filter(Boolean).join(' '));
-  if(evidence){const note=el(panel,'p');if(view.evidenceLabel)el(note,'strong',view.evidenceLabel+' · ');note.append(evidence)}
-  if(selected?.scene_note)el(panel,'p','画面建议 · '+selected.scene_note);
+  if(evidence){const note=el(panel,'p');if(view.evidenceLabel)el(note,'strong',view.evidenceLabel+'　');note.append(evidence)}
+  if(selected?.scene_note)el(panel,'p','画面建议　'+selected.scene_note);
   const actions=el(panel,'div','','line actions');
   view.actions?.(actions,panel,t,a,b);
   if(view.publicView)btn(actions,'复制片段链接',async()=>{
@@ -587,17 +621,17 @@ function card(h,part=null){
   if(dispute)el(panel,'p',`本段与旧判断有分歧，建议核对 ${range(dispute.start_ms,dispute.end_ms)} 的${dispute.fields.map(short).join('、')}。`,'note');
   const paired=candidate.repeats.reduce((n,p)=>n+p.end_ms-p.start_ms,0);
   const coverage=paired?`独立抽查覆盖 ${sec(paired)} / ${sec(b-a)} 秒`:'此段无独立抽查记录';
-  const details=el(panel,'details');el(details,'summary',view.publicView?`查看 ${parts.length} 段 AI 听感和标签`:`查看 ${parts.length} 段原始依据和档位 · ${coverage}`);
+  const details=el(panel,'details');el(details,'summary',view.publicView?`查看 ${parts.length} 段 AI 听感和标签`:`查看 ${parts.length} 段原始依据和档位　${coverage}`);
   details.ontoggle=()=>{if(!details.open||details.children.length>1)return;
     el(details,'p','分段边界是估计位置，不一定是自然转折。0 无，1 次要，2 主导，? 未知。','note');
     for(const d of differences){
       const line=el(details,'div','','line');
       const text=v=>d.field===api.energyField?({'0':'低','1':'中','2':'高'}[v]??'未知'):({'0':'无','1':'次要','2':'主导'}[v]??'未知');
       audition(line,'▶ '+range(d.start_ms,d.end_ms),()=>play(panel,t,Math.max(0,d.start_ms-1000),Math.min(playable,d.end_ms+1000)));
-      el(line,'small',`阶段 ${d.phase+1} · ${short(d.field)}：首遍${text(d.primary)}，复听${text(d.repeat)}。试听含前后各 1 秒。`);
+      el(line,'small',`阶段 ${d.phase+1}　${short(d.field)}：首遍${text(d.primary)}，复听${text(d.repeat)}。试听含前后各 1 秒。`);
     }
     for(const [i,s] of h.stages.entries())for(const [w,x] of Object.entries(s.checks)){
-      const prefix=`阶段 ${i+1} · ${short(w)}：`;
+      const prefix=`阶段 ${i+1}　${short(w)}：`;
       const note=x.mode==='must'?`首遍听出 ${sec(x.primary_positive_ms)} 秒，需 ${sec(x.target_ms)} 秒。未知 ${sec(x.unknown_ms)} 秒，另有 ${sec(x.contrary_positive_ms)} 秒与其他阳性记录相冲突。`
         :`首遍明确无 ${sec(x.primary_absent_ms)} 秒，未知 ${sec(x.unknown_ms)} 秒。现有记录未见阳性，排除仍需复听。`;
       const simple=x.mode==='must'?`覆盖 ${sec(x.primary_positive_ms)} 秒，要求 ${sec(x.target_ms)} 秒。`:'未发现排除项，请试听确认。';
@@ -607,20 +641,20 @@ function card(h,part=null){
       const words=p.positive.filter(w=>h.stages.some(s=>s.checks[w] && BgmSearch.intersection(s,p.start_ms,p.end_ms)>0));
       if(!words.length)continue;
       const source=view.protocols?.[p.protocol]??p.protocol;
-      el(details,'p',`${source} ${p.clip} · ${range(p.original_start_ms,p.original_end_ms)} 有记录听出${words.map(short).join('、')}。该记录只提供原区间的判断，未计入首遍。`,'note');
+      el(details,'p',`${source} ${p.clip}　${range(p.original_start_ms,p.original_end_ms)} 有记录听出${words.map(short).join('、')}。该记录只提供原区间的判断，未计入首遍。`,'note');
     }
     for(const [group,rows] of [['首遍',parts],['独立复听',(t.repeats??[]).filter(p=>BgmSearch.intersection(p,a,b)>0)]])for(const p of rows){
       const x=el(details,'div','','ev'),top=el(x,'div','','line');
       audition(top,'▶ '+range(p.start_ms,p.end_ms),()=>play(panel,t,p.start_ms,Math.min(playable,p.end_ms)));
-      el(top,'small',[view.publicView?view.evidenceLabel:group,({block:'分块起始',track:'曲首',listener:'块内转折'})[p.boundary]].filter(Boolean).join(' · '));
+      el(top,'small',[view.publicView?view.evidenceLabel:group,({block:'分块起始',track:'曲首',listener:'块内转折'})[p.boundary]].filter(Boolean).join('　'));
       view.segment?.(top,p);
       if(p.feeling)el(x,'strong',p.feeling);
       if(p.evidence)el(x,'p',p.evidence);
-      if(p.scene_note)el(x,'p',p.scene+' · '+p.scene_note);
-      if(p.entry&&p.exit)el(x,'p','段首 · '+p.entry+'　→　段尾 · '+p.exit);
+      if(p.scene_note)el(x,'p',p.scene+'　'+p.scene_note);
+      if(p.entry&&p.exit)el(x,'p','段首　'+p.entry+'　→　段尾　'+p.exit);
       if(p.risk)el(x,'small',p.risk,'caution');
       el(x,'small',doc.fields.map((key,i)=>short(key)+' '+(key===api.energyField?(['低','中','高'][p.values[i]]??'?'):p.values[i])).join('　'));
-      if(p.task)el(x,'small','任务 '+p.task+' · 段 '+(p.segment+1));
+      if(p.task)el(x,'small','任务 '+p.task+'　段 '+(p.segment+1));
     }
   };
 }
@@ -662,7 +696,7 @@ function paintClip({position,duration,state}){
     $('togglePlay').setAttribute('aria-busy',String(state==='loading'));
     $('playStatus').classList.toggle('err',error);
     $('seek').disabled=error||!!loadRequest;
-    cursor.hidden=alt||error;
+    if(cursor)cursor.hidden=alt||error;
   }
   const elapsed=time(position===duration?duration:Math.floor(position/1000)*1000);
   if($('clock').textContent!==elapsed||active.elapsed==null){
@@ -671,14 +705,14 @@ function paintClip({position,duration,state}){
   }
   $('seek').value=position;
   $('seek').style.setProperty('--played',100*position/duration+'%');
-  if(!alt)cursor.style.left=100*(a+position)/track.duration_ms+'%';
+  if(!alt&&cursor)cursor.style.left=100*(a+position)/track.duration_ms+'%';
   if(active.timeline)localMix?.paint(position);
 }
 function halt(){
   if(!active)return;
   serial++;loadRequest?.abort();loadRequest=null;
   const {transport,article,button,cursor}=active;
-  transport.close();article.classList.remove('playing');cursor.hidden=true;
+  transport.close();article.classList.remove('playing');if(cursor)cursor.hidden=true;
   if(active.timeline)localMix?.paint(null);
   icon(button,'play','试听 '+button.dataset.title);
   if($('dock').contains(document.activeElement))button.focus({preventScroll:true});
@@ -691,14 +725,14 @@ async function play(panel,t,a,b,at=a,alternate=null){
   const src=sequence?null:alternate??view.audio(t);
   if(mixing&&!src&&!sequence)return;
   const remote=sequence?view.cloud:/^https?:\/\//i.test(src);
-  halt();const id=serial,article=panel.closest('article'),button=article.querySelector('.listen');
+  halt();const id=serial,article=panel.closest('.clip-option,article'),button=article.querySelector('.listen');
   const audio=sequence?null:new Audio(),alt=!timeline&&(!!alternate||String(api.idOf(t))!==button.dataset.id);
   const transport=sequence?localMix.preview():clipTransport(audio,a,b,paintClip);
   active={panel,article,button,a,b,remote,track:t,alt,audio,transport,timeline,cursor:article.querySelector('.playhead'),
     main:!alt&&button.dataset.start===String(a)&&button.dataset.end===String(b),retry:()=>play(panel,t,a,b,sequence?active.position:at,alternate)};
   $('dock').hidden=false;setVolume(+$('volume').value);
-  $('now').title=$('now').textContent=timeline?(remote?'整段拼接 · 在线试听':'整段拼接 · 本地试听'):
-    [t.title,api.idOf(t),view.label?.(t,alternate)].filter(Boolean).join(' · ');
+  $('now').title=$('now').textContent=timeline?(remote?'整段拼接　在线试听':'整段拼接　本地试听'):
+    [t.title,api.idOf(t),view.label?.(t,alternate)].filter(Boolean).join('　');
   $('sourceRange').textContent=(timeline?'演出 ':'原曲 ')+range(a,b);
   $('length').textContent=time(b-a);$('seek').max=b-a;
   paintClip({position:at-a,duration:b-a,state:'loading'});

@@ -30,6 +30,23 @@ python -X utf8 index_local.py 'D:\Music'
 
 默认使用 [34 个通用字段](../core/tags.json)。`--spec 自定义词表.json` 可以替换词表。每个标签有唯一 `id`，可选 `aliases`、`group`、`definition`、`emotional`、`preferenceOnly`。`use: "energy"` 指定唯一能量字段，`use: "timbre"` 参与音色比较。标签简称与别名必须唯一。新增同格式曲库无需改代码。
 
+## 按目录切换曲库
+
+每个目录单独建库，使用同一份目录名列表，在页面顶部切换。只填写同级目录名，包含当前目录。每次只加载所选目录中的曲目和词表。不要直接对两个目录的共同父级建库。
+
+```sh
+python3 index_local.py "Music/预告片" --collections "预告片" "场景音乐"
+python3 index_local.py "Music/场景音乐" --collections "预告片" "场景音乐"
+```
+
+专辑按版本检索时，在词表中声明 `"sourceFields":["category","album","version"]`，并在每首标注的 `source` 中填写文本版本号，如 `"version":"2.0"`。页面按数字顺序列出版本，可在 `alias` 填写版本别名。双语专辑可在 `source` 中提供 `zh` 和 `en` 分行展示，保留完整 `title` 用于文本搜索。
+
+在[原神 PV 播放器](https://bgm.070077.xyz/pv/#mix=rescue)里，「全部版本」可跨曲拼接，选择某个版本后可在同一首里拼接。展开「备选片段」可以只换一幕，复制链接会保留版本、淡化时长和换入的选段。连续原曲仍可单独选择。
+
+为版本专辑构建同类试听页时，使用 `libraries/local` 适配器、`info.format="genshin-pv-web-1"` 和 `web.render.render(..., timeline=True, audio_prefix=...)`。该模式按 `source.version` 定位授权目录中的 OGG 文件，支持串联试听和链接分享。普通目录建库不会自动开启拼接。
+
+独立抽查的判断可保存在标注文件的 `repeats` 数组，格式与 `segments` 一致。两组分别检查时间范围，首遍计入评分，独立复听用于显示差异和核对硬条件。
+
 ## 命令行查询
 
 Node.js 22+ 读取 UTF-8 JSON 文件，查询参数传 `-` 时读取标准输入。命令行与网页共用同一检索引擎。
@@ -56,7 +73,7 @@ node find.js examples/library.json examples/query.json --record 2 --out right.js
 node find.js examples/library.json --join left.json right.json
 ```
 
-`--schema` 列出当前库支持的条件。`--record 1` 生成首选的网页依据，按网页规则扩展候选数量并重新核验排名。页面最多支持六阶段、每段一小时、每曲 1/2/3/8 段，来源筛选只支持分类。`--join` 读取同一曲库的两份网页依据并重新核对，返回接缝两侧响度、后减前的差值和共同音色。
+`--schema` 列出当前库支持的条件。`--record 1` 生成首选的网页依据，按网页规则扩展候选数量并重新核验排名。页面最多支持六阶段、每段一小时、每曲 1/2/3/8 段，来源可按曲库声明筛选分类和版本。`--join` 读取同一曲库的两份网页依据并重新核对，返回接缝两侧响度、后减前的差值和共同音色。
 
 示例的 `delta_lu` 是 `null`，因为没有实际响度测量；真实曲库中它表示后段减前段，正数表示后段更响。两侧各取最多 1 秒。`--out` 写入 UTF-8 新文件，已有同名文件时拒绝覆盖。普通查询输出包含多条候选，网页只接受 `--record` 或页面「导出依据」生成的单条记录。
 

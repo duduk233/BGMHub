@@ -26,15 +26,23 @@ def engine_source(profile):
     return text(HUB/'core/search.js')+'\n'+(text(adapter) if adapter.exists() else 'const BgmSearch=BgmCore;')
 
 
-def template_source(profile):
+def template_source(profile, *, timeline=False):
     view=text(profile/'view.js')
     player=text(WEB/'transport.js')+'\n'+text(WEB/'player.js')
-    if profile.resolve()==(HUB/'libraries/miliastra').resolve():
+    game=profile.resolve()==(HUB/'libraries/miliastra').resolve()
+    if game:
         # DSH loads one self-contained client script. Embed the same PCM mixer here.
         client=text(HUB/'integrations/client.js')
         mixer,=re.findall(r'// BEGIN shared browser mixer\n(.*?)// END shared browser mixer',client,re.S)
-        player='\n'.join([text(HUB/'integrations/stitch.js'),'const clock=ms=>time(ms);',mixer,
-                          text(WEB/'sequence.js'),text(WEB/'timeline.js'),player])
+    if game or timeline:
+        # A streaming-only library uses the native decks without the WAV mixer.
+        controls=text(WEB/'timeline.js')
+        if not game:
+            controls,count=re.subn(r' *// BEGIN game export\n.*? *// END game export\n','',controls,flags=re.S)
+            if count!=2:
+                raise ValueError('Missing game export boundaries')
+        player='\n'.join([text(HUB/'integrations/stitch.js'),'const clock=ms=>time(ms);',mixer if game else '',
+                          text(WEB/'sequence.js'),controls,player])
     for name in re.findall(r'__([A-Z]+)__',view):
         view=view.replace(f'__{name}__',inline(json.loads(text(profile/(name.lower()+'.json')))))
     return (text(WEB/'library.html').replace('__LICENSE__',text(HUB/'LICENSE'))
@@ -60,11 +68,11 @@ def collection_nav(current, collections):
     return '<nav class="wrap collections" aria-label="曲库分类">'+''.join(links)+'</nav>'
 
 
-def render(doc,profile,examples=None,*,audio_prefix=None,collections=(),current=None):
+def render(doc,profile,examples=None,*,audio_prefix=None,collections=(),current=None,timeline=False):
     if examples is None:
         example_file=profile/'queries.json'
         examples=json.loads(text(example_file)) if example_file.exists() else []
-    template=template_source(profile)
+    template=template_source(profile,timeline=timeline)
     library=dump(doc)
     values={'__COLLECTIONS__':collection_nav(current,collections),
             '__ENGINE__':engine_source(profile),'__LINKS__':text(WEB/'scene_links.js'),

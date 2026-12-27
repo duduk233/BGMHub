@@ -126,12 +126,12 @@ function createService(loader=load){
       });
       return {...meta,bgm_id:t.bgm_id,title:t.title,duration_ms:t.duration_ms,...(t.arc?{arc:t.arc}:{}),segments};
     }
-    const describe=h=>describeClip(api,tracks,h,link);
+    const describe=(h,stages)=>describeClip(api,tracks,h,link,stages);
     if(name==='bgmhub_stitch')return {...meta,...stitch(api,tracks,args,describe)};
     const {scene,phases,limit=3,...options}=args;
     const request={...(scene?scenes[scene-1].request:{ranking:'emotion',phases}),...options,limit};
     const {hits,...diagnostics}=api.explain(request);
-    return {...meta,request,diagnostics,candidates:hits.map(describe)};
+    return {...meta,request,diagnostics,candidates:hits.map(h=>describe(h))};
   };
 }
 module.exports={createService,decode,instructions,review,tools};

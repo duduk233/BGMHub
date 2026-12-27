@@ -13,10 +13,21 @@ from core.audio import quantize
 from index_local import build
 from libraries.local import catalog
 from libraries.local.catalog import fields_for,read,segments
-from web.render import collection_nav
+from web.render import collection_nav,render
 
 
 class LocalTests(unittest.TestCase):
+    def test_public_album_can_bundle_the_timeline_without_game_exports(self):
+        profile=project/'libraries/local'
+        doc={'info':{'format':'genshin-pv-web-1'}}
+        _,plain=render(doc,profile)
+        _,page=render(doc,profile,audio_prefix='https://library.invalid/',timeline=True)
+        self.assertNotIn('function setupTimeline(',plain)
+        for part in ('function setupTimeline(', 'function sequenceTransport(', 'function prepareStitch('):
+            self.assertIn(part,page)
+        for part in ('function libraryFiles(', 'mixFiles(', '用本机曲库导出', '127.0.0.1:18773'):
+            self.assertNotIn(part,page)
+
     @patch.object(catalog,'measure',return_value=(1000,[]))
     def test_full_review_survives_import_and_is_required_at_publication(self,measure):
         with tempfile.TemporaryDirectory() as directory:

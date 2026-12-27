@@ -4,7 +4,7 @@ function libraryView(doc,examples,prefix){
   const pv=doc.info.format==='genshin-pv-web-1';
   return {
     name:doc.info.name??'本地曲库',note:pv?'使用专辑原曲时间':'未标注的属性为未知',
-    publicView:pv,shareOnly:pv,clock:pv?'专辑原曲':undefined,fullTrack:pv,
+    publicView:pv,cloud:pv,shareOnly:pv,clock:pv?'专辑原曲':undefined,fullTrack:pv,
     evidenceLabel:pv?'AI 听感':undefined,
     collection:versioned?doc.info.name:null,
     browseFirst:versioned,
