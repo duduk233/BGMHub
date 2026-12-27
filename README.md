@@ -111,6 +111,8 @@ python -X utf8 index_local.py "D:\Music"
 
 ## 从一句话到可复查的候选
 
+想在网页里直接理解剧情，可参考[浏览器端选曲调研与实测](docs/browser-retrieval.md)。文档比较了检索增强、语言模型重排和纯本地运行的成本，实验模型尚未接入播放器。
+
 网页搜索框匹配曲名、ID 或专辑。支持 Skill 的助手可加载 [SKILL.md](skills/bgmhub/SKILL.md)，按当前曲库的词表把自然语言转成查询。也可以直接编辑[查询 JSON](examples/query.json)：
 
 ```sh

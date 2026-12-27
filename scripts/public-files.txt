@@ -16,6 +16,7 @@ core/audio.py
 core/search.js
 core/tags.json
 docs/architecture.md
+docs/browser-retrieval.md
 docs/distribution.md
 docs/preview.png
 docs/stitch-card.png
