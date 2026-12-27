@@ -8,14 +8,80 @@ from unittest.mock import patch
 
 project=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(project))
-from core.annotation import blocks,validate
+from core.annotation import blocks,validate,validate_full_review
 from core.audio import quantize
 from index_local import build
 from libraries.local import catalog
 from libraries.local.catalog import fields_for,read,segments
+from web.render import collection_nav
 
 
 class LocalTests(unittest.TestCase):
+    @patch.object(catalog,'measure',return_value=(1000,[]))
+    def test_full_review_survives_import_and_is_required_at_publication(self,measure):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            (root/'demo.ogg').write_bytes(b'fixture')
+            spec=root/'spec.json'
+            spec.write_text('{"tags":[{"id":"cue.rain"}],"requireFullReview":true}',encoding='utf8')
+            side=root/'demo.ogg.bgm.json'
+            seg=dict(start_ms=0,end_ms=1000,values={'cue.rain':0},evidence='弦声收细',feeling='平静',
+                     scene='远景',scene_note='镜头拉远',entry='长音接入',exit='弦音消退',risk=None)
+            data=dict(segments=[seg],arc='由密转疏',filter_windows={'0':[dict(start_ms=0,end_ms=1000)]})
+            def write():
+                side.write_text(json.dumps(data),encoding='utf8')
+                return catalog.catalog(root.resolve(),spec)['tracks']
+            track,=write()
+            self.assertEqual(track['segments'][0],dict(seg,values='0'))
+            self.assertEqual(track['arc'],data['arc'])
+            self.assertEqual(track['filter_windows'],data['filter_windows'])
+            for key in ('feeling','scene','scene_note','entry','exit','risk','evidence'):
+                old=seg.pop(key)
+                with self.assertRaisesRegex(ValueError,key):
+                    write()
+                seg[key]=old
+            track['segments'][0]['alignment_only']=True
+            with self.assertRaisesRegex(ValueError,'alignment'):
+                validate_full_review([track])
+            seg['end_ms']=900
+            with self.assertRaisesRegex(ValueError,'coverage'):
+                write()
+            seg['end_ms']=1000
+            data['arc']=' '
+            with self.assertRaisesRegex(ValueError,'arc'):
+                write()
+
+    def test_collection_navigation_only_links_named_siblings(self):
+        html=collection_nav('A & B',['A & B','Other #1'])
+        self.assertIn('aria-current="page">A &amp; B',html)
+        self.assertIn('href="../Other%20%231/bgmhub.html"',html)
+        for bad in ('../x','..','.',r'a\b','file:bad','A & B',''):
+            with self.assertRaises(ValueError):
+                collection_nav('A & B',['A & B',bad])
+
+    @patch.object(catalog,'measure',return_value=(1000,[]))
+    def test_versioned_collection_keeps_independent_votes(self,measure):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            (root/'a.ogg').write_bytes(b'fixture')
+            spec=root/'spec.json'
+            spec.write_text('{"tags":[{"id":"cue.rain"}],"sourceFields":["version"]}',encoding='utf8')
+            side=root/'a.ogg.bgm.json'
+            span=dict(start_ms=0,end_ms=1000,values={'cue.rain':0},boundary='track')
+            data=dict(source={'version':'2.0'},segments=[span],repeats=[dict(span,values={'cue.rain':2})])
+            side.write_text(json.dumps(data),encoding='utf8')
+            result=build(root,spec,collections=[root.name,'Other'])
+            self.assertEqual(result['segments'],1)
+            track=read(root/'bgmhub.json')['tracks'][0]
+            self.assertEqual(track['source']['version'],'2.0')
+            self.assertEqual(track['segments'][0]['values'],'0')
+            self.assertEqual(track['repeats'][0]['values'],'2')
+            self.assertIn('../Other/bgmhub.html',(root/'bgmhub.html').read_text(encoding='utf8'))
+            for bad in (dict(data,source={'version':2}),dict(data,repeats=[span,span])):
+                side.write_text(json.dumps(bad),encoding='utf8')
+                with self.assertRaises(ValueError):
+                    build(root,spec)
+
     def test_demo_is_self_contained_and_does_not_overwrite(self):
         with tempfile.TemporaryDirectory() as directory:
             page = Path(directory) / '示例.html'

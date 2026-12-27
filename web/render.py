@@ -1,7 +1,9 @@
 """Build a standalone page. Only bundled adapter code runs; catalog contents are data."""
 import json
 import re
+from html import escape
 from pathlib import Path
+from urllib.parse import quote
 
 WEB=Path(__file__).resolve().parent
 HUB=WEB.parent
@@ -40,13 +42,32 @@ def template_source(profile):
             .replace('__PLAYER__',player).replace('__VIEW__',view))
 
 
-def render(doc,profile,examples=None,*,audio_prefix=None):
+def collection_nav(current, collections):
+    """Link sibling players without loading another catalog into this page."""
+    if not collections:
+        return ''
+    if current not in collections or len(set(collections))!=len(collections):
+        raise ValueError('曲库列表须包含当前目录，且目录名不能重复')
+    links=[]
+    for name in collections:
+        if not name.strip() or name in ('.','..') or re.search(r'[/\\:\x00-\x1f]',name):
+            raise ValueError(f'曲库名称须为同级目录名：{name!r}')
+        label=escape(name)
+        if name==current:
+            links.append(f'<strong aria-current="page">{label}</strong>')
+        else:
+            links.append(f'<a href="../{quote(name)}/bgmhub.html">{label}</a>')
+    return '<nav class="wrap collections" aria-label="曲库分类">'+''.join(links)+'</nav>'
+
+
+def render(doc,profile,examples=None,*,audio_prefix=None,collections=(),current=None):
     if examples is None:
         example_file=profile/'queries.json'
         examples=json.loads(text(example_file)) if example_file.exists() else []
     template=template_source(profile)
     library=dump(doc)
-    values={'__ENGINE__':engine_source(profile),'__LINKS__':text(WEB/'scene_links.js'),
+    values={'__COLLECTIONS__':collection_nav(current,collections),
+            '__ENGINE__':engine_source(profile),'__LINKS__':text(WEB/'scene_links.js'),
             '__SCENES__':inline(examples),'__LIBRARY__':library.replace('<','\\u003c')}
     for marker in [*values,'__AUDIO_DIR__']:
         if template.count(marker)!=1:

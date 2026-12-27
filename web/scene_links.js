@@ -12,7 +12,7 @@ function sceneLinks(doc,api,examples){
   function form(request){
     const q=api.compile(request.phases,request);
     if(q.steps.length>6||q.steps.some(p=>p.ms>3600000)||![1,2,3,8].includes(request.perTrack??1)||
-       Object.keys(request.source??{}).some(k=>k!=='category'))throw Error('场景超出本页可编辑范围。');
+       Object.keys(request.source??{}).some(k=>k!=='category'&&!(k==='version'&&api.sourceFields.includes(k))))throw Error('场景超出本页可编辑范围。');
     const phases=q.steps.map(p=>({ms:p.ms,energy:p.energy,must:p.must.map(short),
       prefer:p.prefer.map(short),exclude:p.exclude.map(short)}));
     // Show all available alternatives in the player. Only the blind pack is capped at three.

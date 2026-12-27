@@ -73,6 +73,38 @@ test('empty presets, encoded clip links and exported evidence round-trip',()=>{
   assert.throws(()=>links.restore(data));
 });
 
+test('version selection survives export and restore only for versioned catalogs',()=>{
+  const doc=library(),q={source:{version:'2.0'},phases:[{ms:2000}]};
+  doc.tracks[0].source.version='2.0';
+  assert.throws(()=>sceneLinks(doc,prepare(doc),[]).form(q));
+  doc.spec.sourceFields.push('version');
+  const api=prepare(doc),links=sceneLinks(doc,api,[]);
+  assert.equal(api.find(q).length,1);
+  assert.equal(api.find({...q,source:{version:'2'}}).length,0);
+  const saved=record(doc,api,q,1);
+  assert.deepEqual(links.restore(saved).request.source,q.source);
+});
+
+test('versioned public view uses the version while local playback keeps the source path',()=>{
+  const {readFileSync}=require('node:fs');
+  const code=readFileSync(require.resolve('../libraries/local/view.js'),'utf8');
+  const view=require('node:vm').runInNewContext(code+'\nlibraryView');
+  const doc=library(),track=doc.tracks[0];
+  doc.spec.sourceFields.push('version');
+  track.source={version:'2.0',zh:'雨',en:'Rain',alias:'Spring'};
+  track.source_file='A B/rain.ogg';
+  const local=view(doc,[],'./');
+  assert.equal(local.audio(track),'./A%20B/rain.ogg');
+  assert.equal(local.publicView,false);
+  doc.info.format='genshin-pv-web-1';
+  delete track.source_file;
+  const web=view(doc,[],'https://library.invalid/');
+  assert.equal(web.audio(track),'https://library.invalid/2.0.ogg');
+  assert.equal(web.trackLabel(track).title,'2.0 雨');
+  assert.equal(web.trackLabel(track).subtitle,'Spring　Rain');
+  assert.ok(web.browseFirst&&web.fullTrack&&web.shareOnly);
+});
+
 test('empty dictionary supports timing and loudness but rejects missing energy',()=>{
   const doc={fields:[],spec:{tags:[]},tracks:[{id:'x',duration_ms:1000,segments:[],loudness:Array(10).fill(-200)}]};
   const api=prepare(doc);

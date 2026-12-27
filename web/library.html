@@ -29,6 +29,7 @@
   <symbol id="speaker" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8M19 5q7 7 0 14"/></symbol>
   <symbol id="muted" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 9l6 6m0-6-6 6"/></symbol>
 </svg>
+__COLLECTIONS__
 <header class="wrap">
   <div class="brand"><svg aria-hidden="true"><use href="#wave"/></svg><div><h1>BGMHub</h1><small id="collection" hidden></small></div><small id="stats"></small></div>
   <form id="finder" role="search"><button class="icon" aria-label="搜索"><svg><use href="#magnify"/></svg></button><input id="q" type="search" aria-label="曲名、ID 或专辑" placeholder="搜索曲名、ID 或专辑" autocomplete="off"></form>
@@ -42,6 +43,7 @@
   <button id="filters" class="tonal" aria-expanded="false" aria-controls="sheet"><svg><use href="#tune"/></svg>筛选</button>
   <aside id="sheet">
     <div class="line spread"><h2><svg><use href="#tune"/></svg>片段筛选</h2><button class="flat" id="reset"><svg><use href="#reset-icon"/></svg>重置</button></div>
+    <label class="field" hidden>版本<select id="trackVersion"><option value="">全部版本</option></select></label>
     <label class="field">场景<select id="scene"><option value="" disabled>自定义</option></select></label>
     <div class="line spread"><div class="line"><svg><use href="#time-icon"/></svg><strong id="duration"></strong></div><button class="flat" id="new"><svg><use href="#add"/></svg>添加阶段</button></div>
     <div class="row" id="phases"></div>
@@ -85,7 +87,7 @@
   <h2 id="aboutTitle">选曲说明</h2><p id="version"></p>
   <p>点色条查看全曲分段，点标签展开听感。蓝色标出选段涉及的段落，箭头展示主导情绪变化。</p>
   <p>偏好影响排序。必须项需覆盖阶段时长的 80%，排除项只要听出一次就会剔除。</p>
-  <p>书签在此浏览器保存选段时间。导出依据可一并保留筛选条件。</p>
+  <p id="saveHelp">书签在此浏览器保存选段时间。导出依据可一并保留筛选条件。</p>
   <p>/ 搜索　Esc 收起筛选或停止试听</p>
   <p id="shortcuts">空格暂停或继续。进度条上用左右键调整 1 秒，Home 回到片段开头。</p>
   <form method="dialog"><button class="flat">知道了</button></form>

@@ -55,3 +55,36 @@ def check_anonymous_wav(raw,pcm_sha256,duration_ms,rate=24000):
     check(pcm and len(pcm)%2==0 and hashlib.sha256(pcm).hexdigest()==pcm_sha256 and raw==anonymous_wav(pcm,rate)
           and round(len(pcm)*1000/(2*rate))==duration_ms,'invalid anonymous WAV')
     return len(pcm)//2
+
+
+REVIEW_TEXT=('feeling','scene','scene_note','entry','exit')
+
+
+def validate_full_review(tracks,*,alignment_only=()):
+    """Require complete, ordered album-clock reviews. Exceptions must be registered by the caller."""
+    def text(s):
+        return isinstance(s,str) and bool(s.strip())
+    check(bool(tracks),'no reviewed tracks')
+    exceptions=set(alignment_only)
+    count=0
+    for track in tracks:
+        uid=track.get('id',track.get('bgm_id'))
+        check(text(track.get('arc')),f'{uid}: missing arc')
+        cursor=0
+        for n,segment in enumerate(track['segments'],1):
+            where=f'{uid} #{n}'
+            a,b=segment['start_ms'],segment['end_ms']
+            check(type(a) is type(b) is int and cursor==a<b,where+' invalid interval')
+            cursor=b
+            if segment.get('alignment_only'):
+                key=(uid,a,b)
+                check(key in exceptions,where+' unexpected alignment interval')
+                exceptions.remove(key)
+                continue
+            for key in ('evidence',*REVIEW_TEXT):
+                check(text(segment.get(key)),where+' missing '+key)
+            check('risk' in segment and (segment['risk'] is None or text(segment['risk'])),where+' missing risk')
+            count+=1
+        check(cursor==track['duration_ms'] and cursor>0,f'{uid}: incomplete coverage')
+    check(not exceptions,'missing registered alignment interval')
+    return count
