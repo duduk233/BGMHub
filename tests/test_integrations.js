@@ -127,7 +127,7 @@ test('DSH skill registration and version come from the distributed package',asyn
   assert.match(data.content,/交集/);assert.match(data.content,/尾音/);
   assert.match(tools.find(t=>t.name==='bgmhub_search').description,/默认用 bgmhub_stitch/);
   const query=JSON.parse(data.content.match(/```json\s+([\s\S]*?)```/)[1]);
-  assert.deepEqual(query,{...battleExample,alternatives:2});
+  assert.deepEqual(query,{...battleExample,alternatives:5});
   for(const command of ['schema','search','segments','stitch'])assert.ok(data.content.includes(`@${require('../package.json').version} ${command}`));
   assert.deepEqual(query.phases.map(p=>p.ms),[15000,10000,15000,10000]);
   assert.equal(query.phases[2].energy,'2');

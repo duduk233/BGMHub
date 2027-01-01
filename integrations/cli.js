@@ -31,7 +31,7 @@ function brief(result){
     bgm_id:c.bgm_id,title:c.title,timeline_start_ms:c.timeline_start_ms,timeline_end_ms:c.timeline_end_ms,
     start_ms:c.start_ms,end_ms:c.end_ms,...(c.clip_note?{clip_note:c.clip_note}:{}),
     ...(c.clip_scene?{clip_scene:c.clip_scene}:{}),
-    segments:c.segments.map(s=>s.number),notes:c.segments,alternatives:c.alternatives,url:c.url,
+    segments:c.segments.map(s=>s.number),notes:c.segments,reasons:c.reasons,alternatives:c.alternatives,url:c.url,
     uncertain:c.uncertain,needsReview:c.needsReview,top_tied:c.top_tied,cue:c.cue,
     pending:[...new Set(c.stages.flatMap(s=>s.pending))]
   }))};
@@ -57,7 +57,7 @@ async function run([cmd,...args],call,write=console.log){
   if(cmd==='schema'&&!args.length)input={};
   else if(cmd==='segments'&&args.length===1&&/^[1-9]\d*$/.test(args[0]))input={bgm_id:Number(args[0])};
   else if(['search','stitch'].includes(cmd)&&args.length===1){
-    input=cmd==='stitch'&&args[0]==='--example'?{...battleExample,alternatives:2}:read(args[0]);
+    input=cmd==='stitch'&&args[0]==='--example'?{...battleExample,alternatives:5}:read(args[0]);
   }else throw Error('命令或参数无效。\n'+help);
   const result=await call('bgmhub_'+cmd,input);
   if(cmd==='schema')result.instructions='多阶段默认用 stitch；单阶段、连续原曲或预设用 search；全曲拆段用 segments。时间为整数毫秒。'+require('./miliastra.js').review;

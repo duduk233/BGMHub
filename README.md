@@ -38,18 +38,18 @@ npx skills add https://bgm.070077.xyz
 ### 试跑 CLI
 
 ```sh
-npx -y dsh-plugin-bgmhub-miliastra@1.4.0 stitch --example --brief
+npx -y dsh-plugin-bgmhub-miliastra@1.4.1 stitch --example --brief
 ```
 
 输出这条 50 秒方案的 `mix_url`、每段原曲链接和接缝建议。可直接查看 [SKILL.md](https://bgm.070077.xyz/SKILL.md)，也可以用 `npx skills add duduk233/BGMHub --skill bgmhub-miliastra` 从 GitHub 安装同一份 Skill。
 
 ### DSH 插件与 MCP（可选）
 
-DSH 桌面版在插件安装框输入 `dsh-plugin-bgmhub-miliastra@1.4.0`。DSH Web 或 OpenCode 用户安装 Node.js 22+，按应用选一条命令：
+DSH 桌面版在插件安装框输入 `dsh-plugin-bgmhub-miliastra@1.4.1`。DSH Web 或 OpenCode 用户安装 Node.js 22+，按应用选一条命令：
 
 ```sh
-dsh plugin --profile web add dsh-plugin-bgmhub-miliastra@1.4.0
-opencode mcp add bgmhub -- npx -y dsh-plugin-bgmhub-miliastra@1.4.0
+dsh plugin --profile web add dsh-plugin-bgmhub-miliastra@1.4.1
+opencode mcp add bgmhub -- npx -y dsh-plugin-bgmhub-miliastra@1.4.1
 ```
 
 [安装、参数和 WAV 导出示例](https://github.com/duduk233/BGMHub/blob/main/integrations/README.md) · [选曲 Skill](https://github.com/duduk233/BGMHub/blob/main/skills/bgmhub-miliastra/SKILL.md)

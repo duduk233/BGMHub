@@ -9,7 +9,8 @@ const catalog='catalog-7.3-v2.json';
 const mirror='https://bgmhub.pages.dev/';
 const digest='46287b72416839ea44e0268a502948e647a44a30529d3ba825f05350280418c8';
 const routing='多个剧情阶段默认用 bgmhub_stitch，可跨曲选段，无需用户说“拼接”。“找歌”“一条配乐”不要求同一首连续播放。单阶段、指定预设或明确要求同曲连续时用 bgmhub_search。';
-const review='推荐前逐段读 ai_note。拼接初选传 alternatives:2，连续搜索用 limit:3。比较主选与备选的起势、变化和收尾是否贴合剧情，不能凭曲名或分数决定。'+
+const review='推荐前逐段读 ai_note。拼接初选传 alternatives:5，连续搜索用 limit:3。比较主选与备选的起势、变化和收尾是否贴合剧情，不能凭曲名或分数决定。'+
+  '先看 reasons 每幕正文的标签时长、声音和风险。scope 为 segment 时仅代表重叠最长的乐段，必须再核对其余相交段。用具体声音解释它如何配合画面，说明有意义的取舍和需要复听的时间点。'+
   'arc 是全曲走向。先按选区看 feeling 的变化和 risk，再判断对白空间。只有 joins[].listening.note 记录两曲合听。其余按侧依次看 listening、phrase_edges、segment_context。段内截取不能借用整段的 entry 或 exit。'+
   '有 feeling 时结合声音解释情绪变化，scene_note 和 clip_scene 是画面建议，不能当作原曲出处或真实剧情。'+
   '有 clip_note 时优先用它描述选区。每处交接用一句话写前曲什么声音还在、后曲什么声音接过来，动势如何变化。优先看 joins[].listening，缺少切点听感时只说相邻段的特征，不猜具体落拍。千星奇域内只建议调全段音量或开关渐入渐出。'+
@@ -39,8 +40,8 @@ const tools=[
     shape:{type:'string',enum:['rise','fall','soft','steady'],description:'首尾响度：rise、fall、soft 或 steady'},
     limit:{type:'integer',minimum:1,maximum:5,description:'返回 1–5 条，默认 3 条'}
   }),
-  tool('bgmhub_stitch','千星奇域多阶段找歌首选。按时间顺序传入所有阶段，初选加 alternatives:2，逐段对比 clips 和备选的 segments[].ai_note。换段后固定 bgm_id、at_ms 重跑，复核接缝，返回最终 mix_url。明确要求同曲连续才改用 bgmhub_search。',{
-    alternatives:{type:'integer',minimum:0,maximum:2,description:'每阶段额外返回的听感备选数。剧情选曲初选用 2；复算和最终确认可省略（默认 0）。备选未重算接缝。'},
+  tool('bgmhub_stitch','千星奇域多阶段找歌首选。按时间顺序传入所有阶段，初选加 alternatives:5，逐段对比 clips 和备选的 segments[].ai_note。换段后固定 bgm_id、at_ms 重跑，复核接缝，返回最终 mix_url。明确要求同曲连续才改用 bgmhub_search。',{
+    alternatives:{type:'integer',minimum:0,maximum:5,description:'每阶段额外返回 0–5 条备选。初选用 5，复算和最终确认可省略（默认 0）。备选未重算接缝。'},
     phases:{type:'array',minItems:2,maxItems:6,items:{...phase,properties:{...phase.properties,
       bgm_id:{type:'integer',minimum:1},at_ms:{type:'integer',minimum:0}
     }},description:'2–6 段，例 [{"ms":10000,"prefer":["紧张"]},{"ms":8000,"prefer":["平静"]}]。可加 must、exclude、energy、bgm_id 或固定 bgm_id + at_ms。'},

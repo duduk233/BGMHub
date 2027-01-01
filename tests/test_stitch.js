@@ -198,7 +198,7 @@ test('review exposes annotated substitutes without changing the main plan, pins 
   assert.notEqual(final.mix_url,original.mix_url);
   assert.deepEqual(JSON.parse(decodeURIComponent(final.mix_url.split('#mix=')[1])),revised);
   validatePlan(final);
-  for(const alternatives of [-1,3,1.5,'2'])await assert.rejects(call('bgmhub_stitch',{...query,alternatives}),/alternatives/);
+  for(const alternatives of [-1,6,1.5,'2'])await assert.rejects(call('bgmhub_stitch',{...query,alternatives}),/alternatives/);
   const sparse=await run('bgmhub_stitch',{...require('../examples/stitch.json'),alternatives:2});
   assert.ok(sparse.clips.every(c=>!c.alternatives.length));
 });
@@ -216,7 +216,7 @@ test('compare three mixes, swap one candidate, recheck joins and reproduce the s
   const a=choose(),b=choose({avoid:[a]}),c=choose({avoid:[a,b]});
   const call=createService(()=>doc);
   const ids=p=>p.clips.map(x=>[x.bgm_id,x.start_ms,x.end_ms]);
-  assert.deepEqual(ids(a),ids(await call('bgmhub_stitch',{...args,alternatives:2})));
+  assert.deepEqual(ids(a),ids(await call('bgmhub_stitch',args)));
   assert.equal(new Set([a,b,c].map(p=>p.clips[1].bgm_id)).size,3);
   for(const plan of [a,b,c]){
     validatePlan(plan);
