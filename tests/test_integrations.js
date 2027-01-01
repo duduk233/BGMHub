@@ -4,6 +4,7 @@ const {test}=require('node:test');
 const {readFileSync}=require('node:fs');
 const {spawnSync}=require('node:child_process');
 const {runInNewContext}=require('node:vm');
+const {pathToFileURL}=require('node:url');
 const {dispatch}=require('../integrations/mcp.js');
 const {run}=require('../integrations/cli.js');
 const {battleExample,timelineHash}=require('../integrations/stitch.js');
@@ -179,13 +180,121 @@ test('DSH cards: no autoplay, exact clip start, one active player, release at en
   assert.equal(players[1].src,null);
   const plan=await createService(example)('bgmhub_stitch',{phases:[{ms:5000},{ms:6000}],crossfade_ms:600});
   block.content[0].text=JSON.stringify(plan);
-  const view=rows.bgmhub_stitch({block,toolName:'bgmhub_stitch'});
+  let inspected=0;
+  const view=rows.bgmhub_stitch({block,toolName:'bgmhub_stitch',inspect:()=>{inspected++}});
   const save=view.children[0].children.find(n=>n?.children?.[0]==='保存剪辑方案');
   save.props.onClick();
   assert.equal(link.download,'timeline.bgmhub.json');
   assert.equal(link.clicked,true);
   assert.deepEqual(JSON.parse(await saved.text()),JSON.parse(JSON.stringify(plan)));
+  const inspectBtn=view.children[0].children.find(n=>n?.children?.[0]==='详情');
+  assert.ok(inspectBtn);inspectBtn.props.onClick();assert.equal(inspected,1);
+  assert.equal(rows.bgmhub_segments({block:{phase:'preparing',name:'bgmhub_segments'},toolName:'bgmhub_segments'}).children[0],'BGMHub　正在检索…');
+  assert.equal(rows.bgmhub_segments({block:{phase:'start',name:'bgmhub_segments',argsRaw:'{}'},toolName:'bgmhub_segments'}).children[0],'BGMHub　正在检索…');
+  for(const stopped of [{kind:'tool-result',error:{code:'interrupted'},content:[]},{kind:'tool-result',meta:{stopped:true},content:[]}]){
+    const node=rows.bgmhub_segments({block:stopped,toolName:'bgmhub_segments'});
+    assert.equal(node.type,'details');assert.equal(node.children[0].children[0],'BGMHub　已停止');
+  }
+  const failed=rows.bgmhub_segments({block:{kind:'tool-result',isError:true,content:[{type:'text',text:'boom'}]},toolName:'bgmhub_segments'});
+  assert.equal(failed.type,'details');assert.equal(failed.children[0].children[0],'BGMHub　检索失败');
   assert.equal(players.length,2);
+});
+
+test('DSH plugin adapter preserves integer/enum schemas, supports PTC JSON phases and AbortSignal',()=>{
+  const pkg=require('../package.json');
+  assert.equal(pkg.engines.dsh,'>=0.1.5-rc.3');
+  assert.equal(pkg.peerDependencies['@deepseek-ai/cordis'],'>=4.0.1');
+  assert.equal(pkg.peerDependencies['@deepseek-ai/dsh-tools'],'>=0.1.5-rc.3');
+  assert.equal(pkg.peerDependenciesMeta['@deepseek-ai/cordis']?.optional,true);
+  assert.equal(pkg.peerDependenciesMeta['@deepseek-ai/dsh-tools']?.optional,true);
+  assert.equal(pkg.dsh.bundle.patch,'./integrations/cordis.patch.yml');
+  assert.equal(pkg.dsh.client.platform,'web');
+  assert.deepEqual(pkg.dsh.client.inject,['@deepseek-ai/dsh-client-ui-tool']);
+
+  const dshUrl=pathToFileURL(require.resolve('../integrations/dsh.mjs')).href;
+  const miliastraPath=require.resolve('../integrations/miliastra.js');
+  const libraryPath=require.resolve('../examples/library.json');
+  const stubTools=`
+    const TYPES=new Set(['string','number','integer','boolean','null','array','object','json']);
+    const KEYS=new Set(['type','description','enum','required']);
+    export function defineTool(opts){
+      if(typeof opts.name!=='string'||!opts.name)throw new Error('bad name');
+      if(typeof opts.description!=='string'||!opts.description)throw new Error('bad description');
+      if(!Number.isFinite(opts.timeoutMs)||opts.timeoutMs<=0)throw new Error('bad timeoutMs');
+      if(typeof opts.isConcurrencySafe!=='function')throw new Error('missing isConcurrencySafe');
+      if(!opts.output||!opts.output.schema||typeof opts.output.render!=='function')throw new Error('bad output');
+      for(const [k,spec] of Object.entries(opts.parameters)){
+        for(const p of Object.keys(spec))if(!KEYS.has(p))throw new Error('unsupported key '+k+'.'+p);
+        if(!TYPES.has(spec.type))throw new Error('bad type '+k+':'+spec.type);
+        if('required' in spec&&spec.required!==true)throw new Error('bad required '+k);
+        if('enum' in spec){
+          if(!Array.isArray(spec.enum)||!spec.enum.length)throw new Error('bad enum '+k);
+          for(const v of spec.enum){
+            if(spec.type==='string'&&typeof v!=='string')throw new Error('enum mismatch '+k);
+            if(spec.type==='integer'&&!Number.isInteger(v))throw new Error('enum mismatch '+k);
+          }
+        }
+      }
+      return opts;
+    }
+  `;
+  const wrapperMiliastra=`
+    import {createRequire} from 'node:module';
+    const req=createRequire(${JSON.stringify(dshUrl)});
+    const real=req(${JSON.stringify(miliastraPath)});
+    const lib=req(${JSON.stringify(libraryPath)});
+    function load(){const doc=structuredClone(lib);doc.tracks.forEach((t,i)=>{t.bgm_id=100+i});return doc;}
+    export default {...real,createService:()=>real.createService(load)};
+  `;
+  const hook=`
+    export async function resolve(spec,ctx,next){
+      if(spec==='@deepseek-ai/dsh-tools')return {url:'stub:dsh-tools',shortCircuit:true};
+      if(spec==='./miliastra.js'&&ctx.parentURL===${JSON.stringify(dshUrl)})return {url:'stub:miliastra',shortCircuit:true};
+      return next(spec,ctx);
+    }
+    export async function load(url,ctx,next){
+      if(url==='stub:dsh-tools')return {format:'module',source:${JSON.stringify(stubTools)},shortCircuit:true};
+      if(url==='stub:miliastra')return {format:'module',source:${JSON.stringify(wrapperMiliastra)},shortCircuit:true};
+      return next(url,ctx);
+    }
+  `;
+  const script=`
+    import assert from 'node:assert/strict';
+    import {register} from 'node:module';
+    register('data:text/javascript,'+encodeURIComponent(${JSON.stringify(hook)}));
+    const mod=await import(${JSON.stringify(dshUrl)});
+    assert.equal(mod.name,'bgmhub-miliastra');
+    assert.deepEqual(mod.inject,['tools']);
+    const registered=new Map();
+    mod.apply({tools:{register:t=>{registered.set(t.name,t)}}});
+    assert.deepEqual([...registered.keys()].sort(),['bgmhub_schema','bgmhub_search','bgmhub_segments','bgmhub_stitch']);
+    assert.equal(registered.get('bgmhub_segments').parameters.bgm_id.type,'integer');
+    assert.equal(registered.get('bgmhub_search').parameters.scene.type,'integer');
+    assert.equal(registered.get('bgmhub_stitch').parameters.crossfade_ms.type,'integer');
+    assert.equal(registered.get('bgmhub_stitch').parameters.alternatives.type,'integer');
+    assert.deepEqual(registered.get('bgmhub_search').parameters.ranking.enum,['emotion']);
+    assert.deepEqual(registered.get('bgmhub_search').parameters.shape.enum,['rise','fall','soft','steady']);
+    assert.deepEqual(registered.get('bgmhub_stitch').parameters.tracks.enum,['different','any']);
+    assert.equal(registered.get('bgmhub_search').parameters.phases.type,'json');
+    assert.equal(registered.get('bgmhub_stitch').parameters.phases.type,'json');
+    const schema=await registered.get('bgmhub_schema').execute({});
+    assert.equal(schema.tracks,3);
+    const rendered=registered.get('bgmhub_schema').output.render({},schema);
+    assert.deepEqual(rendered,[{type:'text',text:JSON.stringify(schema)}]);
+    const segs=await registered.get('bgmhub_segments').execute({bgm_id:100});
+    assert.equal(segs.segments.length,3);
+    const phases=[{ms:5000,prefer:['紧张']},{ms:6000,prefer:['平静']}];
+    const search=await registered.get('bgmhub_search').execute({phases});
+    assert.ok(search.candidates.length>0);
+    const a=await registered.get('bgmhub_stitch').execute({phases,crossfade_ms:600});
+    const b=await registered.get('bgmhub_stitch').execute({phases:JSON.stringify(phases),crossfade_ms:600});
+    assert.deepEqual(a,b);
+    const ac=new AbortController();
+    ac.abort(new Error('cancelled'));
+    await assert.rejects(registered.get('bgmhub_schema').execute({},{signal:ac.signal}),/cancelled/);
+  `;
+  const r=spawnSync(process.execPath,['--input-type=module','-e',script],{encoding:'utf8'});
+  assert.equal(r.status,0,r.stderr||r.stdout);
 });
 
 test('DSH timeline: local selection, exact offsets and fade, seek, replay, release and rejected plans',async()=>{

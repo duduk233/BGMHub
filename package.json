@@ -13,7 +13,7 @@
   "publishConfig": {"access": "public", "registry": "https://registry.npmjs.org/"},
   "license": "MIT",
   "repository": {"type":"git","url":"git+https://github.com/duduk233/BGMHub.git"},
-  "engines": {"node": ">=22"},
+  "engines": {"node": ">=22", "dsh": ">=0.1.5-rc.3"},
   "main": "./integrations/dsh.mjs",
   "exports": {
     ".": "./integrations/dsh.mjs",
@@ -45,8 +45,8 @@
     "client": {"platform": "web", "inject": ["@deepseek-ai/dsh-client-ui-tool"]}
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "^4.0.1",
-    "@deepseek-ai/dsh-tools": "^0.1.5-rc.3 || ^0.2.0-rc.1 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.3.0-rc.1 || ^0.3.0-rc.2"
+    "@deepseek-ai/cordis": ">=4.0.1",
+    "@deepseek-ai/dsh-tools": ">=0.1.5-rc.3"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/cordis": {"optional": true},

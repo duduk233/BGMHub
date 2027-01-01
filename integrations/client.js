@@ -276,7 +276,7 @@ window.__ModuleLoader__.load({
       const text=block.content?.filter(x=>x.type==='text').map(x=>x.text).join('\n')??'';
       const fallback=label=>h('details',null,h('summary',null,'BGMHub　'+label),h('pre',{style:{whiteSpace:'pre-wrap'}},text));
       if(!('kind' in block))return h('span',null,'BGMHub　正在检索…');
-      if(block.error?.code==='interrupted')return fallback('已停止');
+      if(block.error?.code==='interrupted'||(block.meta&&typeof block.meta==='object'&&!Array.isArray(block.meta)&&block.meta.stopped===true))return fallback('已停止');
       if(block.isError||block.error)return fallback('检索失败');
       let result;
       try{result=JSON.parse(text)}catch{return fallback('查看结果')}

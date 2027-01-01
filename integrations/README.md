@@ -26,6 +26,8 @@ npx -y dsh-plugin-bgmhub-miliastra@1.4.0 stitch --example --brief
 
 ## DeepSeek Harness
 
+插件本身需要 Node.js 22+，支持 DSH 0.1.5 及以上版本（含 0.4 默认智能体模式与传统模式）。DSH 桌面版使用自带运行时；0.3 与 0.4 的 CLI 和 Web 宿主另需满足宿主 Node.js `^24.22.3 || >=26.13.1` 要求。
+
 **桌面版**：在插件安装框粘贴 `dsh-plugin-bgmhub-miliastra@1.4.0`。推荐指定版本，避免 pnpm 选到旧版。如果提示 `declares no dsh.bundle` 或找不到版本，在同一个安装框改用以下 npm 官方安装包地址，无需更改全局安装源：
 
 ```text

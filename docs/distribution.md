@@ -42,8 +42,8 @@ python -X utf8 scripts/check_package.py
 发布后用桌面版相同的 `pnpm view` 字段分别检查 npm 和镜像。裸包名与指定版本都应返回本次版本和 `dsh.bundle.patch`：
 
 ```sh
-pnpm view dsh-plugin-bgmhub-miliastra name version description dsh --json --registry=https://registry.npmjs.org/
-pnpm view dsh-plugin-bgmhub-miliastra name version description dsh --json --registry=https://registry.npmmirror.com/
+pnpm view dsh-plugin-bgmhub-miliastra name version description engines peerDependencies dsh --json --registry=https://registry.npmjs.org/
+pnpm view dsh-plugin-bgmhub-miliastra name version description engines peerDependencies dsh --json --registry=https://registry.npmmirror.com/
 ```
 
 若返回 `0.0.0-stage`，先核实 npm 正式版本，再检查镜像同步和缓存。同步成功后仍需复验上述命令。最后在干净的宿主配置中安装并调用四个工具。[安装指南](../integrations/README.md)提供固定版本和 TGZ 地址。

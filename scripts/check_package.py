@@ -21,6 +21,24 @@ def verify(output, artifact=None):
     patch = pkg.get('dsh', {}).get('bundle', {}).get('patch')
     if not patch or patch != pkg['exports'].get('./cordis.patch.yml') or patch.removeprefix('./') not in allowed:
         raise ValueError('DSH requires dsh.bundle.patch pointing to the packaged Cordis patch')
+    dsh_engine = pkg.get('engines', {}).get('dsh')
+    if dsh_engine != '>=0.1.5-rc.3':
+        raise ValueError('DSH requires engines.dsh = ">=0.1.5-rc.3"')
+    if pkg.get('dsh', {}).get('client', {}).get('platform') != 'web':
+        raise ValueError('DSH client entry must declare dsh.client.platform = "web"')
+    for key in ('.', './client', './skill', './cordis.patch.yml'):
+        target = pkg['exports'].get(key)
+        if not isinstance(target, str) or target.removeprefix('./') not in allowed:
+            raise ValueError(f'DSH export {key} must point to a packaged file')
+    peers = pkg.get('peerDependencies', {})
+    peer_meta = pkg.get('peerDependenciesMeta', {})
+    if peers.get('@deepseek-ai/cordis') != '>=4.0.1':
+        raise ValueError('peerDependencies["@deepseek-ai/cordis"] must be ">=4.0.1"')
+    if peers.get('@deepseek-ai/dsh-tools') != '>=0.1.5-rc.3':
+        raise ValueError('peerDependencies["@deepseek-ai/dsh-tools"] must be ">=0.1.5-rc.3"')
+    for peer in ('@deepseek-ai/cordis', '@deepseek-ai/dsh-tools'):
+        if peer_meta.get(peer, {}).get('optional') is not True:
+            raise ValueError(f'peerDependenciesMeta["{peer}"].optional must be true for standalone CLI/MCP')
     if set(pkg['scripts']) - {'check', 'test', 'release:check'}:
         raise ValueError('Unexpected npm scripts; review lifecycle hooks before release')
     with TemporaryDirectory(prefix='bgmhub-package-') as folder:
